@@ -2,6 +2,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import {
   Accessibility,
   Activity,
+  AlertTriangle,
   Box,
   Camera,
   ChevronLeft,
@@ -50,6 +51,10 @@ import { useBleCommandStore } from '../store/useBleCommandStore';
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CHART_WIDTH = SCREEN_WIDTH - 40 - 32; // margins (20*2) + card padding
 const CHART_HEIGHT = 120;
+
+// Fall detection tab: once a "fall" label is reported, keep the alert banner
+// up for this long, unless a different label arrives first.
+const FALL_ALERT_HOLD_MS = 30000;
 
 // ─── Reusable Section Row (same as SettingsScreen's SettingRow) ───────────────
 const SectionHeader = ({
@@ -201,6 +206,36 @@ const LiveSensorDataScreen = () => {
   const stopApp = useBleCommandStore(s => s.stopApp);
   const isTogglingInference = appTransition !== null;
 
+  // Fall detection state is derived directly from the BLE store instead of
+  // keeping a separate local flag. This prevents stale fall alerts when the
+  // app is stopped or restarted. The store resets receivedAt when detection
+  // stops, so isFallHeld automatically becomes false. This keeps the UI in
+  // sync with the actual detection state in the store.
+  const liveWord = (latestDetection ?? '').toLowerCase().trim();
+  const isFallHeld =
+    liveWord === 'fall' &&
+    receivedAt !== null &&
+    Date.now() - receivedAt.getTime() < FALL_ALERT_HOLD_MS;
+
+  // Re-check the fall alert when its hold time expires.
+  // Without this timer, the UI may continue showing "Fall Detected"
+  // until another state update causes a re-render. This ensures it
+  // automatically changes back to "Detecting…" when the hold time ends.
+  const [, forceFallHoldRecheck] = useState(0);
+  useEffect(() => {
+    if (!receivedAt) return;
+    const msRemaining = receivedAt.getTime() + FALL_ALERT_HOLD_MS - Date.now();
+    if (msRemaining <= 0) {
+      forceFallHoldRecheck(n => n + 1);
+      return;
+    }
+    const timer = setTimeout(
+      () => forceFallHoldRecheck(n => n + 1),
+      msRemaining + 50,
+    );
+    return () => clearTimeout(timer);
+  }, [receivedAt]);
+
   const handleToggleInference = async () => {
     if (isTogglingInference) return;
     try {
@@ -311,7 +346,57 @@ const LiveSensorDataScreen = () => {
       );
     }
 
-    if (appType === 'anomaly' || appType === 'imu') {
+    if (appType === 'imu') {
+      // Fall detection states:
+      // - No fall detected yet -> "Detecting…"
+      // - Fall detected -> show "⚠ Fall Detected" with confidence
+      // - Keep the fall alert visible for FALL_ALERT_HOLD_MS
+      // - A new fall detection updates the confidence and restarts the timer
+      // - When the timer expires, go back to "Detecting…"
+
+      const isFallDetected = isFallHeld;
+      const displayedConfidence = confidence;
+
+      return (
+        <View
+          style={[
+            styles.fallBlock,
+            {
+              borderColor: isFallDetected
+                ? theme.colors.error
+                : theme.colors.primary,
+              backgroundColor: isFallDetected
+                ? 'rgba(239,68,68,0.08)'
+                : 'rgba(34,197,94,0.05)',
+            },
+          ]}
+        >
+          <View style={styles.detectionRow}>
+            <Text
+              style={[
+                styles.detectionValue,
+                { color: isFallDetected ? theme.colors.error : Colors.success },
+              ]}
+            >
+              {isFallDetected ? '⚠ Fall Detected' : 'Detecting…'}
+            </Text>
+            {isFallDetected && (
+              <Text
+                style={[
+                  styles.detectionPercent,
+                  { color: theme.colors.secondary },
+                ]}
+              >
+                {displayedConfidence ? displayedConfidence.toFixed(1) : '0.0'}%
+                Confidence
+              </Text>
+            )}
+          </View>
+        </View>
+      );
+    }
+
+    if (appType === 'anomaly') {
       return (
         <View style={[styles.outputCard, styles.anomalyActive]}>
           <Text style={styles.placeholderCenter}>
@@ -571,6 +656,8 @@ const LiveSensorDataScreen = () => {
           <View style={styles.subtitleRow}>
             {appType === 'keyword' ? (
               <Mic size={22} />
+            ) : appType === 'imu' ? (
+              <AlertTriangle size={22} />
             ) : appType === 'vision' ? (
               <Box size={22} />
             ) : (
@@ -695,6 +782,28 @@ const styles = StyleSheet.create({
 
   detectionBlock: {
     marginBottom: 12,
+  },
+
+  // Fall detection card: tinted red on a fall, so it carries its own border.
+  fallBlock: {
+    marginBottom: 12,
+    padding: 12,
+    borderWidth: 1,
+  },
+
+  detectionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+
+  detectionValue: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+
+  detectionPercent: {
+    fontSize: 12,
+    fontWeight: '600',
   },
 
   keywordText: {
