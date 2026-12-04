@@ -214,6 +214,11 @@ const LiveSensorDataScreen = () => {
     useState<EdgeCommand | null>(null);
 
   const activeApp = useBleCommandStore(state => state.activeApp);
+  const supportsEdgeLearning = useBleCommandStore(
+    state =>
+      state.appsList.find(app => app.id === appType)?.supportsEdgeLearning ??
+      false,
+  );
   const isInferenceRunning = useBleCommandStore(s => s.isInferenceRunning);
   const appTransition = useBleCommandStore(s => s.appTransition);
   const deployApp = useBleCommandStore(s => s.deployApp);
@@ -501,6 +506,8 @@ const LiveSensorDataScreen = () => {
   };
 
   const renderEdgeLearning = () => {
+    // Only the keyword spotting pipeline on the board can learn on the chip.
+    if (appType !== 'keyword') return null;
     const waitingForBoard = pendingEdgeCommand !== null;
     return (
       <>
@@ -512,15 +519,21 @@ const LiveSensorDataScreen = () => {
             )}
             <Switch
               value={edgeLearningMode}
-              disabled={waitingForBoard}
+              disabled={waitingForBoard || !supportsEdgeLearning}
               onValueChange={handleToggleEdgeLearning}
               trackColor={{ false: '#ccc', true: Colors.primary }}
               thumbColor="#fff"
             />
           </View>
         </View>
+        {!supportsEdgeLearning && (
+          <Text style={styles.edgeNote}>
+            {title} supports edge learning. To use it, upload the edge learning
+            model from Model Update.
+          </Text>
+        )}
         {waitingForBoard && (
-          <Text style={styles.edgeWaiting}>
+          <Text style={styles.edgeNote}>
             Waiting for {boardName} to confirm…
           </Text>
         )}
@@ -841,7 +854,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  edgeWaiting: {
+  edgeNote: {
     fontFamily: 'Inter-Regular',
     fontSize: 13,
     color: Colors.text.secondary,

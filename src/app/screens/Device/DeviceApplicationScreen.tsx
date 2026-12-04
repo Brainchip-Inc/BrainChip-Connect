@@ -5,6 +5,7 @@ import {
   BatteryCharging,
   BatteryMedium,
   BatteryWarning,
+  Box,
   Cpu,
   Eye,
   LayoutDashboard,
@@ -292,6 +293,17 @@ const DeviceApplicationsScreen: React.FC = () => {
             >
               {app.description}
             </Text>
+
+            {app.supportsEdgeLearning && (
+              <View style={styles.learningRow}>
+                <Box size={14} color={theme.colors.primary} />
+                <Text
+                  style={[styles.learningText, { color: theme.colors.primary }]}
+                >
+                  On-Chip learning supported
+                </Text>
+              </View>
+            )}
 
             {isInfoVisible && (
               <View style={styles.infoBlock}>
@@ -631,6 +643,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   appDesc: { fontSize: 13, lineHeight: 20, fontWeight: '400', marginTop: 4 },
+  learningRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+  },
+  learningText: { fontSize: 12, fontWeight: '600' },
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   activeBadge: { fontSize: 12, fontWeight: '600' },
   activeBlock: { marginTop: 12 },

@@ -145,6 +145,7 @@ interface BleCommandState {
 
   // 🔹 Commands
   requestBattery: () => Promise<void>;
+  requestApps: () => Promise<void>;
   requestDeviceInfo: () => Promise<void>;
   deployApp: (appId: string) => Promise<void>;
   stopApp: (appId: string) => Promise<void>;
@@ -428,6 +429,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
                 nodes: '-',
                 powerConsumption: '-',
                 keywords: [],
+                supportsEdgeLearning: false,
               };
 
               // Check if the app with the same id or name already exists in the appsList
@@ -548,8 +550,9 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
                 // If the app exists, check if any other key has changed
                 const existingApp = get().appsList[existAppIndex];
 
-                // Firmware APPS_INFO burst (4 frames, positional):
-                //   0: modelName, 1: inputShape, 2: numClasses, 3: keywords (';' delimited)
+                // Firmware APPS_INFO burst (5 frames, positional):
+                //   0: modelName, 1: inputShape, 2: numClasses, 3: keywords (';' delimited),
+                //   4: 1 for an edge learning model, absent from older firmware
                 const keywords = (parsedInfoData[3] ?? '')
                   .split(';')
                   .map(k => k.trim())
@@ -561,6 +564,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
                   inputShape: parsedInfoData[1],
                   noOfClasses: parsedInfoData[2],
                   keywords,
+                  supportsEdgeLearning: parsedInfoData[4] === '1',
                 };
 
                 set(state => {
@@ -611,6 +615,15 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       });
     }
     await new Promise(r => setTimeout(r, 300));
+    await get().requestApps();
+  },
+
+  // ✅ Request the applications. Each one the board reports is then asked for
+  // its details, so this also refreshes what its model can do.
+  requestApps: async () => {
+    const deviceId = get().connectedDevice?.id;
+    if (!deviceId) return;
+
     try {
       await BleService.sendCommand(deviceId, BleCommand.APPS);
     } catch {

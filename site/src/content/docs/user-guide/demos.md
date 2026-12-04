@@ -75,7 +75,9 @@ the AKD1500's on-chip learning. It needs the model built for edge learning,
 `akidatag-kws-edge-learning-model.zip` from the
 [latest firmware release](https://github.com/Brainchip-Inc/AkidaTag/releases/latest),
 loaded as described in [Load a model](/BrainChip-Connect/user-guide/model-update.html).
-With any other model the board ignores the learning commands.
+With that model loaded, the Keyword Spotting card says **On-Chip learning
+supported**. With any other model the switch is greyed out, and the line under
+it says to load the edge learning model.
 
 The switch and buttons step through the board's learning modes:
 

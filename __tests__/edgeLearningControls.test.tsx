@@ -167,6 +167,7 @@ beforeEach(() => {
   useBleStore.getState().setConnectedDevice(BOARD);
   useBleCommandStore.setState({
     activeApp: 'keyword',
+    appsList: [{ id: 'keyword', supportsEdgeLearning: true }],
     isInferenceRunning: true,
     latestDetection: 'Waiting...',
     confidence: 0,

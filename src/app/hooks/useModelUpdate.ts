@@ -9,6 +9,7 @@ import {
   ModelUpdateStage,
   SelectedModel,
 } from '../../types/modelUpdate';
+import { useBleCommandStore } from '../store/useBleCommandStore';
 import { nameForDevice, useBleStore } from '../store/useBleStore';
 
 /**
@@ -136,6 +137,9 @@ export const useModelUpdate = () => {
       if (outcome === 'installed') {
         setSelected(null);
       }
+      // The application cards and the dashboard describe the model the
+      // board runs, which this update may have just changed.
+      useBleCommandStore.getState().requestApps();
     } catch (error: unknown) {
       if (__DEV__) console.log('[MODEL]', error);
       updateInFlight.current = false;

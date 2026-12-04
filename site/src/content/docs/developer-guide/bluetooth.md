@@ -74,9 +74,9 @@ the data `170`. `bleParser.ts` turns all of this into typed responses.
 | --- | --- | --- |
 | 0, battery | at session start | `<percent>,<state>` |
 | 1, device information | at session start, and by the firmware update to re-identify the board | vendor, model, firmware, hardware and serial, one frame each |
-| 2, application list | at session start | one message per application: `<name>,<description>,<size in KB>` |
+| 2, application list | at session start, and after a model update | one message per application: `<name>,<description>,<size in KB>` |
 | 4, configuration | from the keyword spotting App Controls | `GET`, `<id>:<value>` and `RESET` forms |
-| 5, application details | after each application list entry, and on More Information | model name, input shape, class count and keywords |
+| 5, application details | after each application list entry, and on More Information | model name, input shape, class count, keywords, and `1` when the model learns on the chip |
 | 7, reset | from Factory Reset | acknowledgement, then the board restarts |
 | 8, start | Run Application and Start Inference, with the application id | acknowledgement |
 | 9, stream start | Start Streaming | audio or camera frames follow |
@@ -173,7 +173,10 @@ app cannot read that state back, so the only proof the board took a command
 is the write response, bounded by `EDGE_COMMAND_TIMEOUT_MS`, and the board
 notifies `0xA6` on `f000bb12-…` when learning starts and `0xA7` when it
 completes. `__tests__/edgeCommandTimeout.test.ts` and
-`__tests__/edgeLearningControls.test.tsx` pin the controls to that.
+`__tests__/edgeLearningControls.test.tsx` pin the controls to that. The
+switch is live only when the application details say the model learns on the
+chip, which `__tests__/edgeLearningSupport.test.tsx` pins; firmware that
+predates that field reads as a model that does not.
 
 ## Two things that bite
 

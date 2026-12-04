@@ -32,6 +32,9 @@ export interface AppsList {
   nodes: string;
   powerConsumption: string;
   keywords: string[];
+  // Whether the model the board runs for this application can learn new
+  // classes on the chip, from the last field of its details reply.
+  supportsEdgeLearning: boolean;
 }
 export interface WavePayload {
   cmd: number;
