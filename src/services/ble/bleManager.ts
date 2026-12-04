@@ -2,7 +2,13 @@ import { decode, Encoder } from 'cbor-x';
 import CRC32 from 'crc-32';
 import yaml from 'js-yaml';
 import { PermissionsAndroid, Platform } from 'react-native';
-import { BleManager, Device, State, Subscription } from 'react-native-ble-plx';
+import {
+  BleManager,
+  ConnectionPriority,
+  Device,
+  State,
+  Subscription,
+} from 'react-native-ble-plx';
 import RNFS from 'react-native-fs';
 import { unzip } from 'react-native-zip-archive';
 import { nameForDevice, useBleStore } from '../../app/store/useBleStore';
@@ -335,7 +341,8 @@ class BleService {
   };
 
   /**
-   * Connect to a BLE device and discover its services/characteristics.
+   * Connect to a BLE device, ask for the shortest connection interval, and
+   * discover its services/characteristics.
    *
    * @param deviceId - Device to connect to.
    * @param timeoutMs - How long to let the request hang, or undefined to wait
@@ -350,6 +357,11 @@ class BleService {
         deviceId,
         timeoutMs === undefined ? undefined : { timeout: timeoutMs },
       );
+      // The board asks for a 15 ms interval but Android need not grant it, and
+      // at Android's default of 30-50 ms a streaming board's microphone frames
+      // leave its detections little room. High asks for 11.25-15 ms; iOS has
+      // no such request and ignores it.
+      await device.requestConnectionPriority(ConnectionPriority.High);
       const updatedDevice = await device.requestMTU(this.CHUNK_SIZE);
 
       this.negotiatedMTU = updatedDevice.mtu ?? 23;

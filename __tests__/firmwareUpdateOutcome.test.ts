@@ -275,6 +275,7 @@ jest.mock('react-native-ble-plx', () => {
   const device = {
     id: 'AA:BB:CC:DD:EE:FF',
     mtu: 247,
+    requestConnectionPriority: jest.fn(async () => {}),
     // Negotiating the MTU happens on a link that is already up, and rejects
     // on a board still settling right after a reboot.
     requestMTU: jest.fn(async () => {
@@ -305,6 +306,7 @@ jest.mock('react-native-ble-plx', () => {
 
   return {
     State: { PoweredOn: 'PoweredOn' },
+    ConnectionPriority: { Balanced: 0, High: 1, LowPower: 2 },
     BleManager: jest.fn().mockImplementation(() => ({
       // Models what a BLE stack does with a board that is not there: the
       // request hangs until the caller's own timeout expires, and forever if

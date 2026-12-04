@@ -38,8 +38,9 @@ identify a board: the address the phone sees rotates every fifteen minutes.
 
 ## The connection and the session
 
-Connecting requests an MTU of 247, discovers all services and registers the
-disconnect handler. Then one device session is started, in one place:
+Connecting asks for high connection priority, an 11.25 to 15 ms interval on
+Android, then requests an MTU of 247, discovers all services and registers
+the disconnect handler. Then one device session is started, in one place:
 `followConnection` in `useBleCommandStore.ts` follows the connected device
 in `useBleStore` and is subscribed once from `App.tsx`. Screens read the
 session and never start one. The session subscribes to the board's notify
