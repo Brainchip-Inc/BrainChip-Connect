@@ -151,6 +151,28 @@ const LineChart = ({
   );
 };
 
+const EMPTY_MIC_DATA = new Array(50).fill(0);
+
+/**
+ * The microphone waveform, drawn from the samples the board streams.
+ *
+ * It reads the samples itself so that each of the roughly seventeen frames a
+ * second redraws only this chart: a whole dashboard redrawn per frame keeps
+ * the JavaScript thread too busy to show a detection when it arrives.
+ */
+const MicrophoneChart = () => {
+  const isStreaming = useLiveSensorStore(s => s.isStreaming);
+  const micWave = useBleCommandStore(s => s.micWave);
+  return (
+    <LineChart
+      pcm
+      datasets={[
+        { data: isStreaming ? micWave : EMPTY_MIC_DATA, color: '#3B82F6' },
+      ]}
+    />
+  );
+};
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
 const LiveSensorDataScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootParamList>>();
@@ -180,12 +202,9 @@ const LiveSensorDataScreen = () => {
   } = useLiveSensorStore();
 
   const isStreaming = useLiveSensorStore(s => s.isStreaming);
-  // Read PCM samples directly from the BLE command store so the chart updates
-  // at the ~16 fps cadence the firmware sends, instead of the 1 Hz simulator.
-  const micWave = useBleCommandStore(s => s.micWave);
   // Detections and preview frames come straight from the BLE command store
-  // for the same reason: a report shown a second late reads as a report the
-  // board never made.
+  // rather than the 1 Hz simulator: a report shown a second late reads as a
+  // report the board never made.
   const cameraPreview = useBleCommandStore(s => s.cameraPreview);
   const latestDetection = useBleCommandStore(s => s.latestDetection);
   const confidence = useBleCommandStore(s => s.confidence);
@@ -341,22 +360,11 @@ const LiveSensorDataScreen = () => {
   // ─── Sensor Charts ──────────────────────────────────────────────────────────
   const renderSensors = () => {
     if (appType === 'keyword') {
-      // Create empty data for the mic waveform when not streaming
-      const emptyMicData = new Array(50).fill(0);
-
       return (
         <>
           <SectionHeader icon={<Mic size={20} />} title="Microphone" />
           <View style={[styles.chartCard, styles.dashedGrid]}>
-            <LineChart
-              pcm
-              datasets={[
-                {
-                  data: isStreaming ? micWave : emptyMicData,
-                  color: '#3B82F6',
-                },
-              ]}
-            />
+            <MicrophoneChart />
           </View>
         </>
       );

@@ -114,19 +114,21 @@ const DeviceApplicationsScreen: React.FC = () => {
   const { width } = useWindowDimensions();
   const route = useRoute<DeviceApplicationsRouteProp>();
   const navigation = useNavigation<NavigationProp>();
-  const {
-    batteryLevel,
-    batteryLoading,
-    batteryError,
-    deployApp,
-    stopApp,
-    latestDetection,
-    confidence,
-    receivedAt,
-    requestAppInfo,
-    batteryStateLabel,
-    appTransition,
-  } = useBleCommandStore();
+  // One selector per field, because this screen stays mounted under the
+  // dashboard and must not redraw for every microphone frame the store takes.
+  const batteryLevel = useBleCommandStore(state => state.batteryLevel);
+  const batteryLoading = useBleCommandStore(state => state.batteryLoading);
+  const batteryError = useBleCommandStore(state => state.batteryError);
+  const deployApp = useBleCommandStore(state => state.deployApp);
+  const stopApp = useBleCommandStore(state => state.stopApp);
+  const latestDetection = useBleCommandStore(state => state.latestDetection);
+  const confidence = useBleCommandStore(state => state.confidence);
+  const receivedAt = useBleCommandStore(state => state.receivedAt);
+  const requestAppInfo = useBleCommandStore(state => state.requestAppInfo);
+  const batteryStateLabel = useBleCommandStore(
+    state => state.batteryStateLabel,
+  );
+  const appTransition = useBleCommandStore(state => state.appTransition);
 
   const { connectedDevice } = useBleStore();
 
