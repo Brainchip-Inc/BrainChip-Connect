@@ -18,14 +18,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {
-  ActivityIndicator,
-  Button,
-  ProgressBar,
-  Switch,
-  Text,
-  useTheme,
-} from 'react-native-paper';
+import { Button, ProgressBar, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Polyline } from 'react-native-svg';
 import CameraPreview from '../../components/common/CameraPreview';
@@ -33,12 +26,7 @@ import DetectionBanner from '../../components/common/DetectionBanner';
 import AppControlsSection from '../../components/custom/AppControlsSection';
 import BottomNavigationBar from '../../components/custom/BottomNavigationBar';
 import DeviceHeader from '../../components/custom/DeviceHeader';
-import BleService from '../../services/ble/bleManager';
-import {
-  describeEdgeCommand,
-  describeEdgeCommandFailure,
-} from '../../services/ble/edgeLearningAnnouncement';
-import { EdgeCommand } from '../../types/edgeLearning';
+import EdgeLearningSection from '../../components/custom/EdgeLearningSection';
 import { RouteName, ROUTES } from '../../types/routes';
 import { nameForDevice, useBleStore } from '../store/useBleStore';
 import { AppType, useLiveSensorStore } from '../store/useLiveSensorStore';
@@ -151,6 +139,28 @@ const LineChart = ({
   );
 };
 
+const EMPTY_MIC_DATA = new Array(50).fill(0);
+
+/**
+ * The microphone waveform, drawn from the samples the board streams.
+ *
+ * It reads the samples itself so that each of the roughly seventeen frames a
+ * second redraws only this chart: a whole dashboard redrawn per frame keeps
+ * the JavaScript thread too busy to show a detection when it arrives.
+ */
+const MicrophoneChart = () => {
+  const isStreaming = useLiveSensorStore(s => s.isStreaming);
+  const micWave = useBleCommandStore(s => s.micWave);
+  return (
+    <LineChart
+      pcm
+      datasets={[
+        { data: isStreaming ? micWave : EMPTY_MIC_DATA, color: '#3B82F6' },
+      ]}
+    />
+  );
+};
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
 const LiveSensorDataScreen = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootParamList>>();
@@ -159,7 +169,6 @@ const LiveSensorDataScreen = () => {
   const route = useRoute<any>();
   const { connectedDevice } = useBleStore();
   const deviceName = connectedDevice?.name ?? 'Unknown Device';
-  const deviceId = connectedDevice?.id ?? 'Unknown';
   const boardName = nameForDevice(connectedDevice);
 
   const [activeRoute, setActiveRoute] = useState<RouteName>(ROUTES.HOME);
@@ -180,19 +189,13 @@ const LiveSensorDataScreen = () => {
   } = useLiveSensorStore();
 
   const isStreaming = useLiveSensorStore(s => s.isStreaming);
-  // Read PCM samples directly from the BLE command store so the chart updates
-  // at the ~16 fps cadence the firmware sends, instead of the 1 Hz simulator.
-  const micWave = useBleCommandStore(s => s.micWave);
   // Detections and preview frames come straight from the BLE command store
-  // for the same reason: a report shown a second late reads as a report the
-  // board never made.
+  // rather than the 1 Hz simulator: a report shown a second late reads as a
+  // report the board never made.
   const cameraPreview = useBleCommandStore(s => s.cameraPreview);
   const latestDetection = useBleCommandStore(s => s.latestDetection);
   const confidence = useBleCommandStore(s => s.confidence);
   const receivedAt = useBleCommandStore(s => s.receivedAt);
-  const [edgeLearningMode, setEdgeLearningMode] = useState(false);
-  const [pendingEdgeCommand, setPendingEdgeCommand] =
-    useState<EdgeCommand | null>(null);
 
   const activeApp = useBleCommandStore(state => state.activeApp);
   const isInferenceRunning = useBleCommandStore(s => s.isInferenceRunning);
@@ -200,9 +203,19 @@ const LiveSensorDataScreen = () => {
   const deployApp = useBleCommandStore(s => s.deployApp);
   const stopApp = useBleCommandStore(s => s.stopApp);
   const isTogglingInference = appTransition !== null;
+  // A board that reports its state stops inference for edge learning and
+  // decides itself whether to restart it after, so inference waits for edge
+  // learning to end.
+  const inferenceHeldByLearning = useBleCommandStore(
+    s => s.boardReportsKwsState && s.edgeLearning.phase !== 'off',
+  );
+
+  const playColor = inferenceHeldByLearning
+    ? Colors.text.disabled
+    : Colors.white;
 
   const handleToggleInference = async () => {
-    if (isTogglingInference) return;
+    if (isTogglingInference || inferenceHeldByLearning) return;
     try {
       if (isInferenceRunning) {
         await stopApp(appType);
@@ -230,72 +243,6 @@ const LiveSensorDataScreen = () => {
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- simulateData is re-created every render, so adding it would restart the 1s tick on each one
   }, [activeApp]);
-
-  useEffect(() => {
-    const sub = BleService.subscribeToEdgeLearningAck(deviceId, ack => {
-      if (ack === BleService.getAckEdgeMode()) {
-        Alert.alert('Completed', 'Edge Learning is completed');
-      }
-      if (ack === BleService.getAckEdgeStartMode()) {
-        Alert.alert(
-          'Ready to Speak',
-          'Edge Learning Mode is active. Please start speaking now.',
-        );
-      }
-    });
-
-    return () => sub.remove();
-  }, [deviceId]);
-
-  /**
-   * Send one edge learning command and say so if the board does not take it.
-   *
-   * The controls keep showing the state the board last confirmed until this
-   * resolves, so a board that has stopped answering is never shown as one
-   * that took the command.
-   *
-   * @param command - The command to write.
-   * @returns Whether the board acknowledged it.
-   */
-  const sendEdgeCommand = async (command: EdgeCommand): Promise<boolean> => {
-    setPendingEdgeCommand(command);
-    try {
-      await BleService.sendEdgeCommand(deviceId, command);
-      return true;
-    } catch (error) {
-      const { title, message } = describeEdgeCommandFailure(
-        command,
-        boardName,
-        error instanceof Error ? error.message : String(error),
-      );
-      Alert.alert(title, message);
-      return false;
-    } finally {
-      setPendingEdgeCommand(null);
-    }
-  };
-
-  const handleToggleEdgeLearning = async () => {
-    if (await sendEdgeCommand(EdgeCommand.ToggleLearningMode)) {
-      setEdgeLearningMode(mode => !mode);
-    }
-  };
-
-  /**
-   * Send a class command, which the board takes silently, and confirm it.
-   *
-   * @param command - Delete the current class or move to the next one.
-   */
-  const handleClassCommand = async (
-    command: EdgeCommand.DeleteClass | EdgeCommand.NextClass,
-  ) => {
-    if (await sendEdgeCommand(command)) {
-      Alert.alert(
-        'Command sent',
-        `Your ${boardName} took the ${describeEdgeCommand(command)} command.`,
-      );
-    }
-  };
 
   // ─── Detection Card ─────────────────────────────────────────────────────────
   const renderModelOutput = () => {
@@ -341,22 +288,11 @@ const LiveSensorDataScreen = () => {
   // ─── Sensor Charts ──────────────────────────────────────────────────────────
   const renderSensors = () => {
     if (appType === 'keyword') {
-      // Create empty data for the mic waveform when not streaming
-      const emptyMicData = new Array(50).fill(0);
-
       return (
         <>
           <SectionHeader icon={<Mic size={20} />} title="Microphone" />
           <View style={[styles.chartCard, styles.dashedGrid]}>
-            <LineChart
-              pcm
-              datasets={[
-                {
-                  data: isStreaming ? micWave : emptyMicData,
-                  color: '#3B82F6',
-                },
-              ]}
-            />
+            <MicrophoneChart />
           </View>
         </>
       );
@@ -492,63 +428,6 @@ const LiveSensorDataScreen = () => {
     return null;
   };
 
-  const renderEdgeLearning = () => {
-    const waitingForBoard = pendingEdgeCommand !== null;
-    return (
-      <>
-        <View style={styles.edgeHeaderRow}>
-          <SectionHeader icon={<Box size={20} />} title="Edge Learning" />
-          <View style={styles.edgeSwitchRow}>
-            {pendingEdgeCommand === EdgeCommand.ToggleLearningMode && (
-              <ActivityIndicator size="small" color={Colors.primary} />
-            )}
-            <Switch
-              value={edgeLearningMode}
-              disabled={waitingForBoard}
-              onValueChange={handleToggleEdgeLearning}
-              trackColor={{ false: '#ccc', true: Colors.primary }}
-              thumbColor="#fff"
-            />
-          </View>
-        </View>
-        {waitingForBoard && (
-          <Text style={styles.edgeWaiting}>
-            Waiting for {boardName} to confirm…
-          </Text>
-        )}
-        {edgeLearningMode && (
-          <View style={styles.trainingButtons}>
-            <Button
-              mode="contained"
-              loading={pendingEdgeCommand === EdgeCommand.StartLearning}
-              disabled={waitingForBoard}
-              onPress={() => sendEdgeCommand(EdgeCommand.StartLearning)}
-            >
-              Start Learning
-            </Button>
-            <Button
-              mode="contained"
-              loading={pendingEdgeCommand === EdgeCommand.NextClass}
-              disabled={waitingForBoard}
-              onPress={() => handleClassCommand(EdgeCommand.NextClass)}
-            >
-              Next Class
-            </Button>
-            <Button
-              mode="contained"
-              buttonColor={Colors.error}
-              loading={pendingEdgeCommand === EdgeCommand.DeleteClass}
-              disabled={waitingForBoard}
-              onPress={() => handleClassCommand(EdgeCommand.DeleteClass)}
-            >
-              Delete Class
-            </Button>
-          </View>
-        )}
-      </>
-    );
-  };
-
   return (
     <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
       {/* Same top bar as SettingsScreen */}
@@ -585,8 +464,6 @@ const LiveSensorDataScreen = () => {
           </View>
           {renderModelOutput()}
 
-          {renderEdgeLearning()}
-
           {/* Sensor charts */}
           {renderSensors()}
 
@@ -595,12 +472,12 @@ const LiveSensorDataScreen = () => {
             buttonColor={isInferenceRunning ? Colors.error : undefined}
             onPress={handleToggleInference}
             loading={isTogglingInference}
-            disabled={isTogglingInference}
+            disabled={isTogglingInference || inferenceHeldByLearning}
             icon={() =>
               isInferenceRunning ? (
                 <Square fill={Colors.white} size={16} color={Colors.white} />
               ) : (
-                <Play fill={Colors.white} size={16} color={Colors.white} />
+                <Play fill={playColor} size={16} color={playColor} />
               )
             }
             style={{ marginTop: 12 }}
@@ -624,6 +501,8 @@ const LiveSensorDataScreen = () => {
           >
             {isStreaming ? 'Stop Streaming' : 'Start Streaming'}
           </Button>
+
+          <EdgeLearningSection appType={appType} title={title} />
 
           <AppControlsSection appType={appType} />
         </View>
@@ -820,28 +699,5 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
     borderStyle: 'dashed',
     padding: 8,
-  },
-
-  edgeHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 4,
-  },
-  edgeSwitchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  edgeWaiting: {
-    fontFamily: 'Inter-Regular',
-    fontSize: 13,
-    color: Colors.text.secondary,
-    marginTop: 4,
-  },
-
-  trainingButtons: {
-    marginTop: 12,
-    gap: 10,
   },
 });

@@ -71,9 +71,11 @@ every one to the history the Notifications tab shows.
 
 Two things the current code does that a new demo inherits:
 
-- The Edge Learning section is rendered on every dashboard, whatever the
-  application type. It only means anything to an AkidaTag keyword spotting
-  model built for edge learning.
+- The Edge Learning section, `src/components/custom/EdgeLearningSection.tsx`,
+  is on the keyword spotting dashboard only, and its switch is live only when
+  the board's application details say the model learns on the chip. Its class
+  list, the labels and the inference button's state come from the keyword
+  spotting state report, command 15. A demo that learns needs all three.
 - The app tracks one active application. Running a second one sends only the
   new start; the board decides what happens to the first.
 

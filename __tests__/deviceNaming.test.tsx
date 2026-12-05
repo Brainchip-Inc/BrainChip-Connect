@@ -65,6 +65,7 @@ const FIRMWARE_ENDINGS: FirmwareUpdateEnding[] = [
 const MODEL_ENDINGS: ModelUpdateEnding[] = [
   { status: 'installed' },
   { status: 'not-running' },
+  { status: 'disconnected' },
   {
     status: 'failed',
     detail: 'The board refused this model.',

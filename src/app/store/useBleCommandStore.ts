@@ -7,9 +7,11 @@ import { BLEDevice, useBleStore } from './useBleStore';
 import { useEventsStore } from './useEventStore';
 import BleConnectionHelper from '../utils/BleConnectionHelper';
 import { AppsList, WavePayload } from '../../services/ble/bleParser';
+import { EdgeLabelReply } from '../../services/ble/kwsState';
 import { PreviewAssembler } from '../../services/ble/cameraPreview';
 import { grayscalePngDataUri } from '../../services/image/grayscalePng';
 import { CameraPreviewFrame } from '../../types/cameraPreview';
+import { EDGE_LEARNING_OFF, EdgeLearningState } from '../../types/edgeLearning';
 import { AppType } from './useLiveSensorStore';
 import { BatteryState, getBatteryLabel } from '../../types/batteryStateEnum';
 import {
@@ -86,6 +88,15 @@ const DEPLOY_START_ACK_TIMEOUT_MS = 10000;
 /** How long to wait for the board to confirm a stop, which loads nothing. */
 const DEPLOY_STOP_ACK_TIMEOUT_MS = 3000;
 
+/** How long to wait for the board to answer a label it was asked to store. */
+const EDGE_LABEL_REPLY_TIMEOUT_MS = 5000;
+
+/** Hands the board's answer to the label request waiting for it. */
+type EdgeLabelResolver = {
+  index: number;
+  resolve: (reply: EdgeLabelReply) => void;
+};
+
 // Preview chunks are put together here, outside the store's state, because a
 // half-built image is nothing the UI should ever see.
 const previewAssembler = new PreviewAssembler();
@@ -135,6 +146,14 @@ interface BleCommandState {
   // since streaming last started.
   cameraPreview: CameraPreviewFrame | null;
 
+  // Whether the board has sent a state report this session. Once it has, its
+  // reports alone say whether inference runs and where edge learning is;
+  // until then, as on firmware without them, the app follows its own
+  // acknowledged commands.
+  boardReportsKwsState: boolean;
+  edgeLearning: EdgeLearningState;
+  edgeLabelResolver: EdgeLabelResolver | null;
+
   // 🔹 Session lifecycle
   startDeviceSession: (device: BLEDevice) => Promise<void>;
   endDeviceSession: () => void;
@@ -145,6 +164,7 @@ interface BleCommandState {
 
   // 🔹 Commands
   requestBattery: () => Promise<void>;
+  requestApps: () => Promise<void>;
   requestDeviceInfo: () => Promise<void>;
   deployApp: (appId: string) => Promise<void>;
   stopApp: (appId: string) => Promise<void>;
@@ -172,6 +192,10 @@ interface BleCommandState {
     failed: Array<{ id: KwsParamId; reason: string }>;
   }>;
   resetKwsConfig: () => Promise<void>;
+
+  // 🔹 Keyword spotting state and edge learning labels
+  requestKwsState: () => Promise<void>;
+  setEdgeClassLabel: (index: number, label: string) => Promise<EdgeLabelReply>;
 }
 
 export const useBleCommandStore = create<BleCommandState>((set, get) => ({
@@ -211,6 +235,10 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
 
   cameraPreview: null,
 
+  boardReportsKwsState: false,
+  edgeLearning: EDGE_LEARNING_OFF,
+  edgeLabelResolver: null,
+
   // ✅ DEVICE SESSION START
   startDeviceSession: async (device: BLEDevice) => {
     // Firmware auto-starts the audio pipeline at boot — default to running
@@ -227,6 +255,8 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
 
     // Automatically request battery on connect
     await get().requestBattery();
+
+    await get().requestKwsState();
   },
 
   // ✅ DEVICE SESSION END
@@ -257,6 +287,9 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       deployAckResolver: null,
       appTransition: null,
       cameraPreview: null,
+      boardReportsKwsState: false,
+      edgeLearning: EDGE_LEARNING_OFF,
+      edgeLabelResolver: null,
     });
     previewAssembler.reset();
   },
@@ -337,7 +370,9 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
                   set({ deployAckResolver: null });
                 }
               }
-              set({ isInferenceRunning: true });
+              if (!get().boardReportsKwsState) {
+                set({ isInferenceRunning: true });
+              }
               break;
             }
 
@@ -349,7 +384,9 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
                   set({ deployAckResolver: null });
                 }
               }
-              set({ isInferenceRunning: false });
+              if (!get().boardReportsKwsState) {
+                set({ isInferenceRunning: false });
+              }
               break;
             }
 
@@ -428,6 +465,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
                 nodes: '-',
                 powerConsumption: '-',
                 keywords: [],
+                supportsEdgeLearning: false,
               };
 
               // Check if the app with the same id or name already exists in the appsList
@@ -548,8 +586,9 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
                 // If the app exists, check if any other key has changed
                 const existingApp = get().appsList[existAppIndex];
 
-                // Firmware APPS_INFO burst (4 frames, positional):
-                //   0: modelName, 1: inputShape, 2: numClasses, 3: keywords (';' delimited)
+                // Firmware APPS_INFO burst (5 frames, positional):
+                //   0: modelName, 1: inputShape, 2: numClasses, 3: keywords (';' delimited),
+                //   4: 1 for an edge learning model, absent from older firmware
                 const keywords = (parsedInfoData[3] ?? '')
                   .split(';')
                   .map(k => k.trim())
@@ -561,6 +600,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
                   inputShape: parsedInfoData[1],
                   noOfClasses: parsedInfoData[2],
                   keywords,
+                  supportsEdgeLearning: parsedInfoData[4] === '1',
                 };
 
                 set(state => {
@@ -571,6 +611,23 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
               }
 
               break;
+
+            case 'KWS_STATE':
+              set({
+                boardReportsKwsState: true,
+                isInferenceRunning: data.data.inferenceRunning,
+                edgeLearning: data.data.edgeLearning,
+              });
+              break;
+
+            case 'EDGE_LABEL_REPLY': {
+              const resolver = get().edgeLabelResolver;
+              if (resolver && resolver.index === data.data.index) {
+                set({ edgeLabelResolver: null });
+                resolver.resolve(data.data);
+              }
+              break;
+            }
 
             default:
               break;
@@ -611,6 +668,15 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       });
     }
     await new Promise(r => setTimeout(r, 300));
+    await get().requestApps();
+  },
+
+  // ✅ Request the applications. Each one the board reports is then asked for
+  // its details, so this also refreshes what its model can do.
+  requestApps: async () => {
+    const deviceId = get().connectedDevice?.id;
+    if (!deviceId) return;
+
     try {
       await BleService.sendCommand(deviceId, BleCommand.APPS);
     } catch {
@@ -672,8 +738,10 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
         latestDetection: 'Waiting...',
         confidence: 0,
         receivedAt: null,
-        isInferenceRunning: true,
       });
+      if (!get().boardReportsKwsState) {
+        set({ isInferenceRunning: true });
+      }
     } finally {
       if (timer) clearTimeout(timer);
       if (thisResolver && get().deployAckResolver === thisResolver) {
@@ -739,6 +807,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       cameraPreview: null,
     });
 
+    await BleService.requestStreamingPriority(deviceId, true);
     await BleService.sendCommand(
       deviceId,
       `${BleCommand.STREAMSTART}:${appId},1`,
@@ -750,6 +819,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
     const deviceId = get().connectedDevice?.id;
     if (!deviceId) return;
 
+    await BleService.requestStreamingPriority(deviceId, false);
     await BleService.sendCommand(
       deviceId,
       `${BleCommand.STREAMSTOP}:${appId},0`,
@@ -916,7 +986,86 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       }
     }
   },
+
+  /**
+   * Ask the board for a state report. Firmware without them stays silent,
+   * which leaves the app following its own acknowledged commands.
+   */
+  requestKwsState: async () => {
+    const deviceId = get().connectedDevice?.id;
+    if (!deviceId) return;
+
+    try {
+      await BleService.sendCommand(deviceId, `${BleCommand.KWS_STATE}:GET`);
+    } catch {
+      if (__DEV__) console.warn('State report request failed');
+    }
+  },
+
+  /**
+   * Ask the board to store a label for one edge learning class. A stored
+   * label reaches the class list through the state report that follows.
+   *
+   * @param index - The class's place in the board's list.
+   * @param label - A label `isValidEdgeLabel` accepts; empty restores the
+   *   default.
+   * @returns The board's answer.
+   * @throws Error if the board is not connected or does not answer in time.
+   */
+  setEdgeClassLabel: async (index: number, label: string) => {
+    const deviceId = get().connectedDevice?.id;
+    if (!deviceId) throw new Error('Device not connected');
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let thisResolver: EdgeLabelResolver | null = null;
+    try {
+      const reply = new Promise<EdgeLabelReply>(resolve => {
+        thisResolver = { index, resolve };
+        set({ edgeLabelResolver: thisResolver });
+      });
+      await BleService.sendCommand(
+        deviceId,
+        `${BleCommand.KWS_STATE}:LABEL:${index}:${label}`,
+      );
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('No answer to the label.')),
+          EDGE_LABEL_REPLY_TIMEOUT_MS,
+        );
+      });
+      return await Promise.race([reply, timeout]);
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (thisResolver && get().edgeLabelResolver === thisResolver) {
+        set({ edgeLabelResolver: null });
+      }
+    }
+  },
 }));
+
+/**
+ * The application the board is running for the user, as the application cards
+ * show it.
+ *
+ * Only an application started on this connection counts, because the board
+ * reports detections only after a start. The start's acknowledgement only says
+ * the board took the command, so a board that reports its keyword spotting
+ * state decides whether keyword spotting runs: it does while the board infers
+ * or learns. Any other application, and keyword spotting on a board without
+ * reports, is taken at its acknowledgement.
+ *
+ * @param state - The device session.
+ * @returns The application's id, or null when none is running.
+ */
+export const selectRunningApp = (state: BleCommandState): string | null => {
+  const { activeApp } = state;
+  if (activeApp !== 'keyword' || !state.boardReportsKwsState) {
+    return activeApp;
+  }
+  const running =
+    state.isInferenceRunning || state.edgeLearning.phase !== 'off';
+  return running ? activeApp : null;
+};
 
 /**
  * Keep the device session in step with the connection.

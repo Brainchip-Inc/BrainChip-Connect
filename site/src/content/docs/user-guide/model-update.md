@@ -45,6 +45,7 @@ on the board that runs it.
 | --- | --- | --- |
 | **Model installed** | The board programmed the model, ran a test inference with it, and is running it now. | Nothing. On an AkidaTag keyword spotting continues with the new model at once. |
 | **Model delivered, but not running** | The board stored and checked the whole model but could not start it. | Restart the board so that it tries again; **Factory Reset** on the Settings screen restarts an AkidaTag. If it still will not run, this is not a model the board can run, and a different package is the way forward. |
+| **Disconnected while installing** | The board stored the whole model, then disconnected or restarted before it said whether the model runs. | Reconnect, then send the package again. |
 | **Model update failed** | The transfer did not complete. The message says why. | Send the package again from the start. |
 
 :::caution[A stopped or broken transfer leaves the board without a model]

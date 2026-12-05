@@ -5,6 +5,7 @@ import {
   BatteryCharging,
   BatteryMedium,
   BatteryWarning,
+  Box,
   Cpu,
   Eye,
   LayoutDashboard,
@@ -29,6 +30,7 @@ import { BatteryStateStrings } from '../../../types/batteryStateEnum';
 import { RouteName, ROUTES } from '../../../types/routes';
 import {
   AppTransition,
+  selectRunningApp,
   useBleCommandStore,
 } from '../../store/useBleCommandStore';
 import { useBleStore } from '../../store/useBleStore';
@@ -114,19 +116,21 @@ const DeviceApplicationsScreen: React.FC = () => {
   const { width } = useWindowDimensions();
   const route = useRoute<DeviceApplicationsRouteProp>();
   const navigation = useNavigation<NavigationProp>();
-  const {
-    batteryLevel,
-    batteryLoading,
-    batteryError,
-    deployApp,
-    stopApp,
-    latestDetection,
-    confidence,
-    receivedAt,
-    requestAppInfo,
-    batteryStateLabel,
-    appTransition,
-  } = useBleCommandStore();
+  // One selector per field, because this screen stays mounted under the
+  // dashboard and must not redraw for every microphone frame the store takes.
+  const batteryLevel = useBleCommandStore(state => state.batteryLevel);
+  const batteryLoading = useBleCommandStore(state => state.batteryLoading);
+  const batteryError = useBleCommandStore(state => state.batteryError);
+  const deployApp = useBleCommandStore(state => state.deployApp);
+  const stopApp = useBleCommandStore(state => state.stopApp);
+  const latestDetection = useBleCommandStore(state => state.latestDetection);
+  const confidence = useBleCommandStore(state => state.confidence);
+  const receivedAt = useBleCommandStore(state => state.receivedAt);
+  const requestAppInfo = useBleCommandStore(state => state.requestAppInfo);
+  const batteryStateLabel = useBleCommandStore(
+    state => state.batteryStateLabel,
+  );
+  const appTransition = useBleCommandStore(state => state.appTransition);
 
   const { connectedDevice } = useBleStore();
 
@@ -142,7 +146,7 @@ const DeviceApplicationsScreen: React.FC = () => {
 
   const [showDeviceInfo, setShowDeviceInfo] = useState(false);
 
-  const activeApp = useBleCommandStore(state => state.activeApp);
+  const runningApp = useBleCommandStore(selectRunningApp);
   const appList = useBleCommandStore(state => state.appsList);
 
   const shouldShowLabel =
@@ -238,7 +242,7 @@ const DeviceApplicationsScreen: React.FC = () => {
   };
 
   const renderAppCard = (app: AppsList) => {
-    const isActive = activeApp === app.id;
+    const isActive = runningApp === app.id;
     const isInfoVisible = infoAppId === app.id;
     const transition =
       appTransition?.appId === app.id ? appTransition.kind : null;
@@ -290,6 +294,17 @@ const DeviceApplicationsScreen: React.FC = () => {
             >
               {app.description}
             </Text>
+
+            {app.supportsEdgeLearning && (
+              <View style={styles.learningRow}>
+                <Box size={14} color={theme.colors.primary} />
+                <Text
+                  style={[styles.learningText, { color: theme.colors.primary }]}
+                >
+                  On-Chip learning supported
+                </Text>
+              </View>
+            )}
 
             {isInfoVisible && (
               <View style={styles.infoBlock}>
@@ -629,6 +644,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   appDesc: { fontSize: 13, lineHeight: 20, fontWeight: '400', marginTop: 4 },
+  learningRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+  },
+  learningText: { fontSize: 12, fontWeight: '600' },
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   activeBadge: { fontSize: 12, fontWeight: '600' },
   activeBlock: { marginTop: 12 },

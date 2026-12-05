@@ -29,6 +29,7 @@ const announce = (ending: ModelUpdateEnding) =>
 const ENDINGS: ModelUpdateEnding[] = [
   { status: 'installed' },
   { status: 'not-running' },
+  { status: 'disconnected' },
   {
     status: 'failed',
     detail: 'The board could not write the model to its storage.',
@@ -70,6 +71,18 @@ describe('describeModelUpdateEnding', () => {
     expect(mark).toBeNull();
     expect(title).toBe('Model delivered, but not running');
     expect(message).toContain('Restarting the board');
+  });
+
+  it('says a board that went during the install never answered', () => {
+    const { title, message, mark } = announce({ status: 'disconnected' });
+
+    // The model was stored, and nothing is known past that: the board left
+    // before it said whether the model runs, so this is neither outcome.
+    expect(mark).toBeNull();
+    expect(title).toBe('Disconnected while installing');
+    expect(message).toContain('disconnected or restarted while installing');
+    expect(message).toContain('Reconnect and try again');
+    expect(message).not.toContain('still running the model it had');
   });
 
   it('says when the board is left with nothing to run', () => {

@@ -134,8 +134,9 @@ and any page added there is published by the next run.
   `bleParser.ts` decodes text responses and binary frames into `ParsedResponse`.
   `useBleCommandStore.ts` handles those responses and updates shared state.
 - Start and stop controls use `deployApp`, `stopApp` and `appTransition`, waiting
-  for the board's acknowledgement before reporting success. Disconnect paths
-  use `BleConnectionHelper.returnToDeviceList` to reset navigation.
+  for the board's acknowledgement before reporting success, and for keyword
+  spotting on a board that sends state reports, for its report too. Disconnect
+  paths use `BleConnectionHelper.returnToDeviceList` to reset navigation.
 - Model transfers use `modelTransferProtocol.ts` and `useModelUpdate`.
   Use the sizes reported by the board instead of duplicating firmware limits.
   `DONE` means stored and verified; `READY` means the model can run. Firmware

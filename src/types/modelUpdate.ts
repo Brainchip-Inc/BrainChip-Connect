@@ -8,9 +8,10 @@
  * is a model that is safely on the board and that the board cannot run. The
  * protocol offers no way to ask it to try again: restarting the board retries
  * the same installation from the same stored record, and sending a different
- * model is the other thing that can help.
+ * model is the other thing that can help. `disconnected` is a model the board
+ * stored before the link dropped, during the install, so it never said either.
  */
-export type ModelUpdateOutcome = 'installed' | 'not-running';
+export type ModelUpdateOutcome = 'installed' | 'not-running' | 'disconnected';
 
 /**
  * How an update ended, which is every way it can stop once it has begun.

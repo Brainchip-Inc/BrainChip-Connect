@@ -2,7 +2,13 @@ import { decode, Encoder } from 'cbor-x';
 import CRC32 from 'crc-32';
 import yaml from 'js-yaml';
 import { PermissionsAndroid, Platform } from 'react-native';
-import { BleManager, Device, State, Subscription } from 'react-native-ble-plx';
+import {
+  BleManager,
+  ConnectionPriority,
+  Device,
+  State,
+  Subscription,
+} from 'react-native-ble-plx';
 import RNFS from 'react-native-fs';
 import { unzip } from 'react-native-zip-archive';
 import { nameForDevice, useBleStore } from '../../app/store/useBleStore';
@@ -26,6 +32,7 @@ import {
   DATA_OFFSET_BYTES,
   INSTALL_STATUS_TIMEOUT_MS,
   LAST_BLOCK_STATUS_TIMEOUT_MS,
+  LINK_DROPPED,
   ModelUpdateError,
   START_STATUS_TIMEOUT_MS,
   TRANSFER_TYPE_DATA,
@@ -366,6 +373,30 @@ class BleService {
       const message = error instanceof Error ? error.message : 'Unknown error';
       throw new Error(`Failed to connect to device: ${message}`);
     }
+  };
+
+  /**
+   * Ask Android for the fast link a stream needs, or give the interval back
+   * once the stream ends.
+   *
+   * The board asks for a 15 ms interval while it streams and for a relaxed one,
+   * which skips idle check-ins, the rest of the time. High priority, 11.25 to
+   * 15 ms, matches it while streaming; Balanced, Android's default, drops that
+   * request so the board's relaxed one stands. Called before the stream
+   * command, so the board's own request comes last. iOS has no such request
+   * and ignores it.
+   *
+   * @param deviceId - Board that is starting or stopping a stream.
+   * @param streaming - Whether the stream is starting.
+   */
+  requestStreamingPriority = async (
+    deviceId: string,
+    streaming: boolean,
+  ): Promise<void> => {
+    await this.bleManager.requestConnectionPriorityForDevice(
+      deviceId,
+      streaming ? ConnectionPriority.High : ConnectionPriority.Balanced,
+    );
   };
 
   /**
@@ -1714,6 +1745,7 @@ class BleService {
   private modelStatusWaiter: ((status: TransferStatus | null) => void) | null =
     null;
   private cancelModelTransfer = false;
+  private modelLinkLost = false;
 
   /**
    * CRC32 over raw file bytes.
@@ -1865,8 +1897,8 @@ class BleService {
    * Wait for the board's next word on the transfer.
    *
    * @param timeoutMs - How long the board has to answer.
-   * @returns The status, or null if the board did not answer in time or the
-   *   user stopped the update while the app was waiting.
+   * @returns The status, or null if the board did not answer in time, the
+   *   user stopped the update or the link to the board dropped.
    */
   private awaitTransferStatus = (
     timeoutMs: number,
@@ -1875,6 +1907,10 @@ class BleService {
       const queued = this.modelStatusQueue.shift();
       if (queued) {
         resolve(queued);
+        return;
+      }
+      if (this.modelLinkLost) {
+        resolve(null);
         return;
       }
 
@@ -1901,15 +1937,18 @@ class BleService {
    * having worked. Programming the Akida chip and proving the model runs takes
    * several seconds more, and `onInstalling` is where that begins.
    *
+   * The update ends as soon as the link to the board drops, whatever it was
+   * waiting for, so the next one can start on the next connection.
+   *
    * @param deviceId - Board to send to.
    * @param zipPath - The model package on this phone.
    * @param options - Callbacks following the transfer: `onProgress` reports
    *   0..100 over the data file, `onInstalling` fires once every byte is
    *   stored and the board starts installing.
-   * @returns Whether the model is running on the board, or is merely stored on
-   *   it.
+   * @returns Whether the model is running on the board, is merely stored on
+   *   it, or was stored before the link dropped during the install.
    * @throws ModelUpdateError if the package cannot be read, or the board
-   *   refuses the transfer, or it stops answering.
+   *   refuses the transfer, stops answering or drops the link.
    */
   async sendModelZip(
     deviceId: string,
@@ -1926,8 +1965,13 @@ class BleService {
     }
     this.otaInProgress = 'model';
     this.cancelModelTransfer = false;
+    this.modelLinkLost = false;
+    const linkWatch = this.bleManager.onDeviceDisconnected(deviceId, () =>
+      this.loseModelLink(),
+    );
 
     const unzipPath = `${RNFS.TemporaryDirectoryPath}/model_${Date.now()}/`;
+    let replacingModel = false;
 
     try {
       const model = await this.readModelPackage(zipPath, unzipPath);
@@ -1944,6 +1988,7 @@ class BleService {
         );
 
         await this.writeU32LE(deviceId, this.crcUUID, model.dataCrc);
+        replacingModel = true;
         await this.transferModelFile(
           deviceId,
           TRANSFER_TYPE_DATA,
@@ -1957,7 +2002,15 @@ class BleService {
 
       options?.onInstalling?.();
       return await this.awaitModelInstallation();
+    } catch (error: unknown) {
+      // Whatever the stack or the transfer made of it, the link dropping is
+      // what happened.
+      if (this.modelLinkLost) {
+        throw new ModelUpdateError(LINK_DROPPED, replacingModel);
+      }
+      throw error;
     } finally {
+      linkWatch.remove();
       this.otaInProgress = null;
       this.modelStatusSubscription?.remove();
       this.modelStatusSubscription = null;
@@ -2242,12 +2295,16 @@ class BleService {
    *
    * A board that never answers is reported exactly as one that answered that
    * the model would not start: the transfer itself is finished either way, and
-   * nothing about the silence says the model is running.
+   * nothing about the silence says the model is running. A board that drops
+   * the link instead, as one that restarts does, has said nothing at all.
    */
   private awaitModelInstallation = async (): Promise<ModelUpdateOutcome> => {
     const status = await this.awaitTransferStatus(INSTALL_STATUS_TIMEOUT_MS);
-    return status?.result === TransferResult.Ready
-      ? 'installed'
+    if (status?.result === TransferResult.Ready) {
+      return 'installed';
+    }
+    return status === null && this.modelLinkLost
+      ? 'disconnected'
       : 'not-running';
   };
 
@@ -2395,7 +2452,23 @@ class BleService {
    */
   public stopModelTransfer = () => {
     this.cancelModelTransfer = true;
+    this.releaseStatusWaiter();
+  };
 
+  /**
+   * Note that the link to the board dropped during a model update.
+   *
+   * A board that has gone, or has restarted, never sends the status the update
+   * is waiting for, so waiting out its timeout would only hold the update open
+   * and turn away the next one on the next connection.
+   */
+  private loseModelLink = () => {
+    this.modelLinkLost = true;
+    this.releaseStatusWaiter();
+  };
+
+  /** Stop waiting for the board's next word on the transfer. */
+  private releaseStatusWaiter = () => {
     const waiter = this.modelStatusWaiter;
     this.modelStatusWaiter = null;
     waiter?.(null);

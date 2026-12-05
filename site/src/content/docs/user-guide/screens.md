@@ -23,8 +23,10 @@ On each card:
   how many classes it has and the keywords it knows, and shows them under the
   card.
 - **Run Application** starts the demo on the board. The card reads
-  **Starting** until the board confirms, then **Active**. On a BrainBoard1500
-  the start loads the model into the accelerator first.
+  **Starting** until the board confirms, then **Active**. An AkidaTag also
+  reports whether keyword spotting runs, and its card reads **Active** only
+  while that report says it is running or learning. On a BrainBoard1500 the
+  start loads the model into the accelerator first.
 - **Stop Application** stops it.
 - The active card also carries the **Detection** banner and the
   **Application Dashboard** button, which opens the demo's own screen. The

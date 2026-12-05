@@ -30,6 +30,7 @@ jest.mock('../src/services/ble/bleManager', () => ({
   __esModule: true,
   default: {
     sendCommand: (...args: unknown[]) => mockSendCommand(...(args as [])),
+    requestStreamingPriority: jest.fn(async () => {}),
     subscribeToNotifications: (
       _deviceId: string,
       onData: (data: BleData) => void,

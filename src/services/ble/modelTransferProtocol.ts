@@ -164,6 +164,11 @@ export const describeTransferFailure = (result: number): string => {
 export const BOARD_WENT_QUIET =
   'The board stopped answering partway through the transfer.';
 
+/** What to tell the user when the link to the board drops during a transfer. */
+export const LINK_DROPPED =
+  'The board disconnected or restarted partway through the transfer. ' +
+  'Reconnect and try again.';
+
 /**
  * A model update failure carrying wording the app wrote itself.
  *
