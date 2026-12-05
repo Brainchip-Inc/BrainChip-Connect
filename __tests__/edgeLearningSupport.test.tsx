@@ -290,6 +290,17 @@ describe('the Edge Learning section on the keyword dashboard', () => {
     await unmount(renderer);
   });
 
+  it('sits below the Microphone section', async () => {
+    const renderer = await mount(LiveSensorDataScreen);
+
+    const shown = textOf(renderer);
+    expect(shown.indexOf('Microphone')).toBeGreaterThan(-1);
+    expect(shown.indexOf('Edge Learning')).toBeGreaterThan(
+      shown.indexOf('Microphone'),
+    );
+    await unmount(renderer);
+  });
+
   it('is not offered on a dashboard whose pipeline cannot learn', async () => {
     mockRouteParams = { appType: 'vision', title: 'Human Detection' };
     useBleCommandStore.setState({ activeApp: 'vision' });

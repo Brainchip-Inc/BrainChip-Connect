@@ -464,10 +464,10 @@ const LiveSensorDataScreen = () => {
           </View>
           {renderModelOutput()}
 
-          <EdgeLearningSection appType={appType} title={title} />
-
           {/* Sensor charts */}
           {renderSensors()}
+
+          <EdgeLearningSection appType={appType} title={title} />
 
           <Button
             mode="contained"

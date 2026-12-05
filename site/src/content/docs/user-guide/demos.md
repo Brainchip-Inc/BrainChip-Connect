@@ -31,8 +31,8 @@ From top to bottom:
   one it reads **No keyword detected yet**. The board reports a keyword when
   it hears one and nothing in between, so the banner is the latest report,
   and the time under it says how old that report is.
-- **Edge Learning** teaches the board new keywords. See below.
 - **Microphone** draws what the board hears, while streaming.
+- **Edge Learning** teaches the board new keywords. See below.
 - **Stop Inference** and **Start Inference** stop and start the detector on
   the board. Stopping here also marks the application inactive on the Home
   tab. A stopped detector stays stopped, even after you disconnect, until it
