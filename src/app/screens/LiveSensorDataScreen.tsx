@@ -18,14 +18,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {
-  ActivityIndicator,
-  Button,
-  ProgressBar,
-  Switch,
-  Text,
-  useTheme,
-} from 'react-native-paper';
+import { Button, ProgressBar, Text, useTheme } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Polyline } from 'react-native-svg';
 import CameraPreview from '../../components/common/CameraPreview';
@@ -33,12 +26,7 @@ import DetectionBanner from '../../components/common/DetectionBanner';
 import AppControlsSection from '../../components/custom/AppControlsSection';
 import BottomNavigationBar from '../../components/custom/BottomNavigationBar';
 import DeviceHeader from '../../components/custom/DeviceHeader';
-import BleService from '../../services/ble/bleManager';
-import {
-  describeEdgeCommand,
-  describeEdgeCommandFailure,
-} from '../../services/ble/edgeLearningAnnouncement';
-import { EdgeCommand } from '../../types/edgeLearning';
+import EdgeLearningSection from '../../components/custom/EdgeLearningSection';
 import { RouteName, ROUTES } from '../../types/routes';
 import { nameForDevice, useBleStore } from '../store/useBleStore';
 import { AppType, useLiveSensorStore } from '../store/useLiveSensorStore';
@@ -181,7 +169,6 @@ const LiveSensorDataScreen = () => {
   const route = useRoute<any>();
   const { connectedDevice } = useBleStore();
   const deviceName = connectedDevice?.name ?? 'Unknown Device';
-  const deviceId = connectedDevice?.id ?? 'Unknown';
   const boardName = nameForDevice(connectedDevice);
 
   const [activeRoute, setActiveRoute] = useState<RouteName>(ROUTES.HOME);
@@ -209,16 +196,8 @@ const LiveSensorDataScreen = () => {
   const latestDetection = useBleCommandStore(s => s.latestDetection);
   const confidence = useBleCommandStore(s => s.confidence);
   const receivedAt = useBleCommandStore(s => s.receivedAt);
-  const [edgeLearningMode, setEdgeLearningMode] = useState(false);
-  const [pendingEdgeCommand, setPendingEdgeCommand] =
-    useState<EdgeCommand | null>(null);
 
   const activeApp = useBleCommandStore(state => state.activeApp);
-  const supportsEdgeLearning = useBleCommandStore(
-    state =>
-      state.appsList.find(app => app.id === appType)?.supportsEdgeLearning ??
-      false,
-  );
   const isInferenceRunning = useBleCommandStore(s => s.isInferenceRunning);
   const appTransition = useBleCommandStore(s => s.appTransition);
   const deployApp = useBleCommandStore(s => s.deployApp);
@@ -254,72 +233,6 @@ const LiveSensorDataScreen = () => {
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- simulateData is re-created every render, so adding it would restart the 1s tick on each one
   }, [activeApp]);
-
-  useEffect(() => {
-    const sub = BleService.subscribeToEdgeLearningAck(deviceId, ack => {
-      if (ack === BleService.getAckEdgeMode()) {
-        Alert.alert('Completed', 'Edge Learning is completed');
-      }
-      if (ack === BleService.getAckEdgeStartMode()) {
-        Alert.alert(
-          'Ready to Speak',
-          'Edge Learning Mode is active. Please start speaking now.',
-        );
-      }
-    });
-
-    return () => sub.remove();
-  }, [deviceId]);
-
-  /**
-   * Send one edge learning command and say so if the board does not take it.
-   *
-   * The controls keep showing the state the board last confirmed until this
-   * resolves, so a board that has stopped answering is never shown as one
-   * that took the command.
-   *
-   * @param command - The command to write.
-   * @returns Whether the board acknowledged it.
-   */
-  const sendEdgeCommand = async (command: EdgeCommand): Promise<boolean> => {
-    setPendingEdgeCommand(command);
-    try {
-      await BleService.sendEdgeCommand(deviceId, command);
-      return true;
-    } catch (error) {
-      const { title, message } = describeEdgeCommandFailure(
-        command,
-        boardName,
-        error instanceof Error ? error.message : String(error),
-      );
-      Alert.alert(title, message);
-      return false;
-    } finally {
-      setPendingEdgeCommand(null);
-    }
-  };
-
-  const handleToggleEdgeLearning = async () => {
-    if (await sendEdgeCommand(EdgeCommand.ToggleLearningMode)) {
-      setEdgeLearningMode(mode => !mode);
-    }
-  };
-
-  /**
-   * Send a class command, which the board takes silently, and confirm it.
-   *
-   * @param command - Delete the current class or move to the next one.
-   */
-  const handleClassCommand = async (
-    command: EdgeCommand.DeleteClass | EdgeCommand.NextClass,
-  ) => {
-    if (await sendEdgeCommand(command)) {
-      Alert.alert(
-        'Command sent',
-        `Your ${boardName} took the ${describeEdgeCommand(command)} command.`,
-      );
-    }
-  };
 
   // ─── Detection Card ─────────────────────────────────────────────────────────
   const renderModelOutput = () => {
@@ -505,71 +418,6 @@ const LiveSensorDataScreen = () => {
     return null;
   };
 
-  const renderEdgeLearning = () => {
-    // Only the keyword spotting pipeline on the board can learn on the chip.
-    if (appType !== 'keyword') return null;
-    const waitingForBoard = pendingEdgeCommand !== null;
-    return (
-      <>
-        <View style={styles.edgeHeaderRow}>
-          <SectionHeader icon={<Box size={20} />} title="Edge Learning" />
-          <View style={styles.edgeSwitchRow}>
-            {pendingEdgeCommand === EdgeCommand.ToggleLearningMode && (
-              <ActivityIndicator size="small" color={Colors.primary} />
-            )}
-            <Switch
-              value={edgeLearningMode}
-              disabled={waitingForBoard || !supportsEdgeLearning}
-              onValueChange={handleToggleEdgeLearning}
-              trackColor={{ false: '#ccc', true: Colors.primary }}
-              thumbColor="#fff"
-            />
-          </View>
-        </View>
-        {!supportsEdgeLearning && (
-          <Text style={styles.edgeNote}>
-            {title} supports edge learning. To use it, upload the edge learning
-            model from Model Update.
-          </Text>
-        )}
-        {waitingForBoard && (
-          <Text style={styles.edgeNote}>
-            Waiting for {boardName} to confirm…
-          </Text>
-        )}
-        {edgeLearningMode && (
-          <View style={styles.trainingButtons}>
-            <Button
-              mode="contained"
-              loading={pendingEdgeCommand === EdgeCommand.StartLearning}
-              disabled={waitingForBoard}
-              onPress={() => sendEdgeCommand(EdgeCommand.StartLearning)}
-            >
-              Start Learning
-            </Button>
-            <Button
-              mode="contained"
-              loading={pendingEdgeCommand === EdgeCommand.NextClass}
-              disabled={waitingForBoard}
-              onPress={() => handleClassCommand(EdgeCommand.NextClass)}
-            >
-              Next Class
-            </Button>
-            <Button
-              mode="contained"
-              buttonColor={Colors.error}
-              loading={pendingEdgeCommand === EdgeCommand.DeleteClass}
-              disabled={waitingForBoard}
-              onPress={() => handleClassCommand(EdgeCommand.DeleteClass)}
-            >
-              Delete Class
-            </Button>
-          </View>
-        )}
-      </>
-    );
-  };
-
   return (
     <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
       {/* Same top bar as SettingsScreen */}
@@ -606,7 +454,7 @@ const LiveSensorDataScreen = () => {
           </View>
           {renderModelOutput()}
 
-          {renderEdgeLearning()}
+          <EdgeLearningSection appType={appType} title={title} />
 
           {/* Sensor charts */}
           {renderSensors()}
@@ -841,28 +689,5 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
     borderStyle: 'dashed',
     padding: 8,
-  },
-
-  edgeHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 4,
-  },
-  edgeSwitchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  edgeNote: {
-    fontFamily: 'Inter-Regular',
-    fontSize: 13,
-    color: Colors.text.secondary,
-    marginTop: 4,
-  },
-
-  trainingButtons: {
-    marginTop: 12,
-    gap: 10,
   },
 });
