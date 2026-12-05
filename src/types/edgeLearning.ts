@@ -46,6 +46,18 @@ export const EDGE_LEARNING_OFF: EdgeLearningState = {
   classes: [],
 };
 
+// The board names a class cls_<class id> until the user labels it.
+const DEFAULT_EDGE_LABEL_PATTERN = /^cls_\d+$/;
+
+/**
+ * Whether a label is still the board's default name for its class.
+ *
+ * @param label - The label as the board reports it.
+ * @returns True for a name such as cls_13.
+ */
+export const isDefaultEdgeLabel = (label: string): boolean =>
+  DEFAULT_EDGE_LABEL_PATTERN.test(label);
+
 /** The longest label the board stores for a class. */
 export const EDGE_LABEL_MAX_LENGTH = 16;
 

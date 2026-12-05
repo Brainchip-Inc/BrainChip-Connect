@@ -282,9 +282,6 @@ describe('the class list', () => {
 
     await boardReports(1, 1);
     expect(textOf(renderer.root)).toContain('cls_13 Class 2 · Selected');
-    expect(textOf(renderer.root)).toContain(
-      'Tap Start Learning to teach AkidaTag "cls_13"',
-    );
 
     await boardReports(2, 1);
     expect(textOf(renderer.root)).toContain('cls_13 Class 2 · Learning now');
@@ -295,6 +292,38 @@ describe('the class list', () => {
     expect(buttonLabelled(renderer, 'Next Class')!.props.disabled).toBe(true);
     expect(buttonLabelled(renderer, 'Reset All Classes')!.props.disabled).toBe(
       true,
+    );
+    await unmount(renderer);
+  });
+
+  it('asks for a new keyword while the class has its default name', async () => {
+    const renderer = await mountDashboard();
+
+    await boardReports(1, 1);
+    expect(textOf(renderer.root)).toContain(
+      'Tap Start Learning to teach Class 2 a new keyword, or Next Class to pick another.',
+    );
+
+    await boardReports(2, 1);
+    expect(textOf(renderer.root)).toContain(
+      'Say your new keyword each time AkidaTag asks for it.',
+    );
+    expect(textOf(renderer.root)).not.toContain('"cls_13"');
+    await unmount(renderer);
+  });
+
+  it('asks for the label once the user has given the class one', async () => {
+    const renderer = await mountDashboard();
+    const labels = ['Hey Akida', 'Lights on', 'cls_14'];
+
+    await boardReports(1, 1, labels);
+    expect(textOf(renderer.root)).toContain(
+      'Tap Start Learning to teach AkidaTag "Lights on", or Next Class to pick another.',
+    );
+
+    await boardReports(2, 1, labels);
+    expect(textOf(renderer.root)).toContain(
+      'Say "Lights on" each time AkidaTag asks for it.',
     );
     await unmount(renderer);
   });

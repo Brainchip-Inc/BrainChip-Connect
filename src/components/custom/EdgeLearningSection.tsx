@@ -6,7 +6,11 @@ import { useEdgeLearning } from '../../app/hooks/useEdgeLearning';
 import { useBleCommandStore } from '../../app/store/useBleCommandStore';
 import { AppType } from '../../app/store/useLiveSensorStore';
 import { Colors } from '../../app/theme/theme';
-import { EdgeCommand, EdgeLearningClass } from '../../types/edgeLearning';
+import {
+  EdgeCommand,
+  EdgeLearningClass,
+  isDefaultEdgeLabel,
+} from '../../types/edgeLearning';
 import EdgeLearningClassList from './EdgeLearningClassList';
 import EdgeLearningLabelDialog from './EdgeLearningLabelDialog';
 
@@ -76,10 +80,19 @@ const EdgeLearningControls = ({ appType, title }: EdgeLearningSectionProps) => {
 
   const instruction = () => {
     if (!selectedClass || !learningOn) return null;
+    // A default label such as cls_13 is no word to say, so until the user
+    // labels the class the hints name the class instead.
+    const labelled = !isDefaultEdgeLabel(selectedClass.label);
     if (learningClass) {
-      return `Say "${selectedClass.label}" each time ${boardName} asks for it. Stop Learning keeps what it has learned so far.`;
+      const keyword = labelled
+        ? `"${selectedClass.label}"`
+        : 'your new keyword';
+      return `Say ${keyword} each time ${boardName} asks for it. Stop Learning keeps what it has learned so far.`;
     }
-    return `Tap Start Learning to teach ${boardName} "${selectedClass.label}", or Next Class to pick another.`;
+    const lesson = labelled
+      ? `${boardName} "${selectedClass.label}"`
+      : `Class ${selectedClass.index + 1} a new keyword`;
+    return `Tap Start Learning to teach ${lesson}, or Next Class to pick another.`;
   };
 
   return (
