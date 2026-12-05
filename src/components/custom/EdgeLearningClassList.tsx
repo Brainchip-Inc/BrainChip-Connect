@@ -1,4 +1,4 @@
-import { Check, Circle, CircleDot, Pencil } from 'lucide-react-native';
+import { Check, Pencil } from 'lucide-react-native';
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from 'react-native-paper';
@@ -54,7 +54,6 @@ const EdgeLearningClassList = ({
           key={edgeClass.index}
           edgeClass={edgeClass}
           status={statusOf(edgeLearning, edgeClass.index)}
-          showSelection={edgeLearning.phase !== 'off'}
           editable={editable}
           onEditLabel={onEditLabel}
         />
@@ -67,8 +66,6 @@ interface ClassRowProps {
   edgeClass: EdgeLearningClass;
   /** What the board is doing with this class, or null when nothing. */
   status: string | null;
-  /** Whether to mark the class the board is on, which it is only while on. */
-  showSelection: boolean;
   editable: boolean;
   onEditLabel: (edgeClass: EdgeLearningClass) => void;
 }
@@ -82,24 +79,16 @@ interface ClassRowProps {
 const ClassRow = ({
   edgeClass,
   status,
-  showSelection,
   editable,
   onEditLabel,
 }: ClassRowProps) => {
   const selected = status !== null;
-  const Marker = selected ? CircleDot : Circle;
   const details = [`Class ${edgeClass.index + 1}`, status]
     .filter(Boolean)
     .join(' · ');
 
   return (
     <View style={[styles.row, selected && styles.rowSelected]}>
-      {showSelection && (
-        <Marker
-          size={18}
-          color={selected ? Colors.primary : Colors.text.disabled}
-        />
-      )}
       <View style={styles.rowText}>
         <Text style={styles.label} numberOfLines={1}>
           {edgeClass.label}
