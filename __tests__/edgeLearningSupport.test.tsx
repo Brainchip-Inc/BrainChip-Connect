@@ -8,7 +8,9 @@
  * the dashboard went on showing learning mode as on. The board now says in the
  * last field of its details reply whether its model learns; the switch is only
  * live when it does, the application card says so, and the app asks again
- * after a model update, which is when the answer changes.
+ * after a model update, which is when the answer changes. The answer is the
+ * reply's last frame, so an install over one connection is replayed both with
+ * a reply the board cut short and with the whole reply.
  *
  * @format
  */
@@ -221,6 +223,14 @@ const unmount = async (renderer: ReactTestRenderer.ReactTestRenderer) => {
   await ReactTestRenderer.act(() => renderer.unmount());
 };
 
+let api: ReturnType<typeof useModelUpdate>;
+
+/** Renders nothing; it exists to hand the model update hook to the test. */
+const Harness = () => {
+  api = useModelUpdate();
+  return null;
+};
+
 beforeEach(async () => {
   mockRouteParams = { appType: 'keyword', title: 'Keyword Spotting' };
   mockSendCommand.mockClear();
@@ -311,15 +321,6 @@ describe('the application card', () => {
 });
 
 describe('a model update', () => {
-  type ModelUpdateApi = ReturnType<typeof useModelUpdate>;
-  let api: ModelUpdateApi;
-
-  /** Renders nothing; it exists to hand the hook's own surface to the test. */
-  const Harness = () => {
-    api = useModelUpdate();
-    return null;
-  };
-
   it("asks the board again what its applications' models can do", async () => {
     const renderer = await mount(Harness);
     await ReactTestRenderer.act(() => api.browseForModel());
@@ -330,5 +331,55 @@ describe('a model update', () => {
     expect(mockSendModelZip).toHaveBeenCalledTimes(1);
     expect(mockSendCommand).toHaveBeenCalledWith(BOARD.id, BleCommand.APPS);
     await unmount(renderer);
+  });
+});
+
+describe('an edge learning model installed on the same connection', () => {
+  /** The board's reply to the applications request. */
+  const appsReply = [
+    frame(1, 0, '2:Keyword Spotting'),
+    frame(2, 1, '2:Voice-activated wake word detection using microphone input'),
+    frame(3, 2, '2:128'),
+  ];
+
+  /**
+   * Connect to a board running the plain model, then install the edge
+   * learning model over the same connection.
+   *
+   * @param edgeLearningReply - The frames of the details reply that reach the
+   *   phone after the install.
+   */
+  const installOverSameConnection = async (edgeLearningReply: string[]) => {
+    useBleCommandStore.setState({ appsList: [], selectedAppId: null });
+    await deliver(appsReply);
+    await deliver(detailsReply('0'));
+
+    const harness = await mount(Harness);
+    await ReactTestRenderer.act(() => api.browseForModel());
+    await ReactTestRenderer.act(() => api.startUpdate());
+    await unmount(harness);
+
+    await deliver(appsReply);
+    await deliver(edgeLearningReply);
+  };
+
+  it('stays disabled when the details reply ends after three frames', async () => {
+    await installOverSameConnection(detailsReply('1').slice(0, 3));
+
+    const renderer = await mount(LiveSensorDataScreen);
+
+    expect(renderer.root.findByType(Switch).props.disabled).toBe(true);
+    await unmount(renderer);
+  });
+
+  it('is live and the card says so once the whole reply arrives', async () => {
+    await installOverSameConnection(detailsReply('1'));
+
+    const dashboard = await mount(LiveSensorDataScreen);
+    expect(dashboard.root.findByType(Switch).props.disabled).toBe(false);
+    await unmount(dashboard);
+    const card = await mount(DeviceApplicationsScreen);
+    expect(textOf(card)).toContain('On-Chip learning supported');
+    await unmount(card);
   });
 });
