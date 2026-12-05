@@ -10,6 +10,7 @@ import {
   Eye,
   LayoutDashboard,
   Mic,
+  PersonStanding,
 } from 'lucide-react-native';
 import React, { useState } from 'react';
 import {
@@ -23,6 +24,7 @@ import { Button, Text, useTheme } from 'react-native-paper';
 import { RootParamList } from '../../../../App';
 import DetectionBanner from '../../../components/common/DetectionBanner';
 import DeviceInfoModal from '../../../components/common/DeviceInfoModal';
+import FallDetectionBanner from '../../../components/common/FallDetectionBanner';
 import BottomNavigationBar from '../../../components/custom/BottomNavigationBar';
 import DeviceHeader from '../../../components/custom/DeviceHeader';
 import { AppsList } from '../../../services/ble/bleParser';
@@ -31,6 +33,7 @@ import { RouteName, ROUTES } from '../../../types/routes';
 import {
   AppTransition,
   selectRunningApp,
+  StartRefusedError,
   useBleCommandStore,
 } from '../../store/useBleCommandStore';
 import { useBleStore } from '../../store/useBleStore';
@@ -49,6 +52,7 @@ const APP_ICON_MAP: Record<string, typeof Cpu> = {
   anomaly: Activity,
   vision: Eye,
   imu: Activity,
+  fall: PersonStanding,
 };
 
 /** How an application card titles the class labels its board reports. */
@@ -77,12 +81,17 @@ const KEYWORDS_FIELD: ClassLabelField = {
  * Class label fields that differ from keyword spotting's, by application.
  *
  * A vision model reports what it detects rather than words it listens for,
- * so calling its labels keywords misdescribes the demo.
+ * so calling its labels keywords misdescribes the demo, and so do a fall
+ * model's classes, which the board names in snake case.
  */
 const CLASS_LABEL_FIELDS: Partial<Record<AppType, ClassLabelField>> = {
   vision: {
     heading: 'Label',
     formatLabel: label => `${capitalize(label)} detected`,
+  },
+  fall: {
+    heading: 'Labels',
+    formatLabel: label => capitalize(label.replace(/_/g, ' ')),
   },
 };
 
@@ -212,7 +221,12 @@ const DeviceApplicationsScreen: React.FC = () => {
       await deployApp(app.id);
     } catch (error) {
       if (__DEV__) console.error('Deploy error:', error);
-      Alert.alert('Error', 'Failed to deploy application');
+      Alert.alert(
+        'Error',
+        error instanceof StartRefusedError
+          ? error.message
+          : 'Failed to deploy application',
+      );
     }
   };
 
@@ -393,15 +407,18 @@ const DeviceApplicationsScreen: React.FC = () => {
         </View>
 
         {/* Active Block */}
-        {isActive && (
-          <DetectionBanner
-            appId={app.id}
-            label={latestDetection}
-            confidence={confidence}
-            receivedAt={receivedAt}
-            style={styles.activeBlock}
-          />
-        )}
+        {isActive &&
+          (app.id === 'fall' ? (
+            <FallDetectionBanner running style={styles.activeBlock} />
+          ) : (
+            <DetectionBanner
+              appId={app.id}
+              label={latestDetection}
+              confidence={confidence}
+              receivedAt={receivedAt}
+              style={styles.activeBlock}
+            />
+          ))}
 
         {/* Action Buttons */}
         <View style={[styles.actionRow, { marginTop: spacing }]}>

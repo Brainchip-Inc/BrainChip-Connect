@@ -5,7 +5,9 @@ import {
   Box,
   Camera,
   ChevronLeft,
+  Crosshair,
   Mic,
+  PersonStanding,
   Play,
   Square,
 } from 'lucide-react-native';
@@ -23,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Polyline } from 'react-native-svg';
 import CameraPreview from '../../components/common/CameraPreview';
 import DetectionBanner from '../../components/common/DetectionBanner';
+import FallDetectionBanner from '../../components/common/FallDetectionBanner';
 import AppControlsSection from '../../components/custom/AppControlsSection';
 import BottomNavigationBar from '../../components/custom/BottomNavigationBar';
 import DeviceHeader from '../../components/custom/DeviceHeader';
@@ -33,7 +36,11 @@ import { AppType, useLiveSensorStore } from '../store/useLiveSensorStore';
 import { Colors } from '../theme/theme';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootParamList } from '../../../App';
-import { useBleCommandStore } from '../store/useBleCommandStore';
+import {
+  ImuCalibration,
+  selectRunningApp,
+  useBleCommandStore,
+} from '../store/useBleCommandStore';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CHART_WIDTH = SCREEN_WIDTH - 40 - 32; // margins (20*2) + card padding
@@ -141,6 +148,40 @@ const LineChart = ({
 
 const EMPTY_MIC_DATA = new Array(50).fill(0);
 
+/** How the dashboard words what the app knows of the board's calibration. */
+const CALIBRATION_STATUS: Record<ImuCalibration, string> = {
+  unknown: 'Not checked on this connection',
+  calibrated: 'Calibrated',
+  uncalibrated: 'Not calibrated',
+};
+
+/**
+ * The fall detection dashboard's calibration card: what the board last said
+ * about its calibration, and the button that opens the calibration dialog.
+ */
+const CalibrationCard = () => {
+  const calibration = useBleCommandStore(s => s.imuCalibration);
+  const openCalibrationDialog = useBleCommandStore(
+    s => s.openCalibrationDialog,
+  );
+  return (
+    <View style={styles.chartCard}>
+      <View style={styles.calibrationRow}>
+        <Text style={styles.calibrationStatus}>
+          {CALIBRATION_STATUS[calibration]}
+        </Text>
+        <Button mode="outlined" compact onPress={openCalibrationDialog}>
+          Calibrate
+        </Button>
+      </View>
+      <Text style={styles.calibrationHint}>
+        The board calibrates lying still, flat on a table, top side up, and
+        keeps its calibration until it restarts or a calibration fails.
+      </Text>
+    </View>
+  );
+};
+
 /**
  * The microphone waveform, drawn from the samples the board streams.
  *
@@ -198,16 +239,23 @@ const LiveSensorDataScreen = () => {
   const receivedAt = useBleCommandStore(s => s.receivedAt);
 
   const activeApp = useBleCommandStore(state => state.activeApp);
-  const isInferenceRunning = useBleCommandStore(s => s.isInferenceRunning);
+  // Fall detection is not keyword spotting, so the keyword spotting state the
+  // board reports says nothing about it; its own acknowledged start does.
+  const isInferenceRunning = useBleCommandStore(s =>
+    appType === 'fall' ? selectRunningApp(s) === 'fall' : s.isInferenceRunning,
+  );
   const appTransition = useBleCommandStore(s => s.appTransition);
   const deployApp = useBleCommandStore(s => s.deployApp);
   const stopApp = useBleCommandStore(s => s.stopApp);
   const isTogglingInference = appTransition !== null;
   // A board that reports its state stops inference for edge learning and
   // decides itself whether to restart it after, so inference waits for edge
-  // learning to end.
+  // learning to end. Starting fall detection ends edge learning instead.
   const inferenceHeldByLearning = useBleCommandStore(
-    s => s.boardReportsKwsState && s.edgeLearning.phase !== 'off',
+    s =>
+      appType !== 'fall' &&
+      s.boardReportsKwsState &&
+      s.edgeLearning.phase !== 'off',
   );
 
   const playColor = inferenceHeldByLearning
@@ -253,6 +301,15 @@ const LiveSensorDataScreen = () => {
           label={latestDetection}
           confidence={confidence}
           receivedAt={receivedAt}
+          style={styles.detectionBlock}
+        />
+      );
+    }
+
+    if (appType === 'fall') {
+      return (
+        <FallDetectionBanner
+          running={isInferenceRunning}
           style={styles.detectionBlock}
         />
       );
@@ -369,6 +426,15 @@ const LiveSensorDataScreen = () => {
       );
     }
 
+    if (appType === 'fall') {
+      return (
+        <>
+          <SectionHeader icon={<Crosshair size={20} />} title="Calibration" />
+          <CalibrationCard />
+        </>
+      );
+    }
+
     if (appType === 'imu') {
       return (
         <>
@@ -452,6 +518,8 @@ const LiveSensorDataScreen = () => {
               <Mic size={22} />
             ) : appType === 'vision' ? (
               <Box size={22} />
+            ) : appType === 'fall' ? (
+              <PersonStanding size={22} />
             ) : (
               <Activity size={22} />
             )}
@@ -485,22 +553,25 @@ const LiveSensorDataScreen = () => {
             {inferenceButtonLabel()}
           </Button>
 
-          <Button
-            mode="outlined"
-            onPress={() =>
-              isStreaming ? stopStreaming(appType) : startStreaming(appType)
-            }
-            icon={() =>
-              isStreaming ? (
-                <Square size={16} color={Colors.primary} />
-              ) : (
-                <Play size={16} color={Colors.primary} />
-              )
-            }
-            style={{ marginTop: 8 }}
-          >
-            {isStreaming ? 'Stop Streaming' : 'Start Streaming'}
-          </Button>
+          {/* The board streams no motion data for fall detection. */}
+          {appType !== 'fall' && (
+            <Button
+              mode="outlined"
+              onPress={() =>
+                isStreaming ? stopStreaming(appType) : startStreaming(appType)
+              }
+              icon={() =>
+                isStreaming ? (
+                  <Square size={16} color={Colors.primary} />
+                ) : (
+                  <Play size={16} color={Colors.primary} />
+                )
+              }
+              style={styles.streamingButton}
+            >
+              {isStreaming ? 'Stop Streaming' : 'Start Streaming'}
+            </Button>
+          )}
 
           <EdgeLearningSection appType={appType} title={title} />
 
@@ -574,6 +645,25 @@ const styles = StyleSheet.create({
 
   detectionBlock: {
     marginBottom: 12,
+  },
+
+  streamingButton: { marginTop: 8 },
+
+  calibrationRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  calibrationStatus: {
+    fontFamily: 'Inter',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  calibrationHint: {
+    fontFamily: 'Inter',
+    fontSize: 12,
+    opacity: 0.6,
+    marginTop: 8,
   },
 
   keywordText: {

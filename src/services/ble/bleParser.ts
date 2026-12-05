@@ -60,6 +60,7 @@ export type ParsedResponse =
   | { type: 'RAW'; cmd: BleCommand; data: string }
   | { type: 'DEPLOYSTART'; data: string }
   | { type: 'DEPLOYSTART_ACK' }
+  | { type: 'DEPLOYSTART_REFUSED'; reason: string }
   | { type: 'STREAMSTART'; data: string }
   | { type: 'DEPLOYSTOP'; data: string }
   | { type: 'DEPLOYSTOP_ACK' }
@@ -78,7 +79,11 @@ export type ParsedResponse =
     }
   | { type: 'CONFIG_RESET_ACK' }
   | { type: 'KWS_STATE'; data: KwsStateReport }
-  | { type: 'EDGE_LABEL_REPLY'; data: EdgeLabelReply };
+  | { type: 'EDGE_LABEL_REPLY'; data: EdgeLabelReply }
+  | { type: 'IMU_CALIBRATION'; calibrated: boolean };
+
+/** The board's calibration state, as command 16 reports it. */
+const CALIBRATION_STATES: Record<string, boolean> = { '1': true, '0': false };
 
 // Binary mic-stream frame (first byte 0x42 'B', cmd 0x0C CMD_STREAM_WAVE).
 // Envelope mode: 134 bytes, n_samples=64 (32 min/max pairs).
@@ -217,16 +222,22 @@ const buildResponse = (cmd: BleCommand, data: string): ParsedResponse => {
         },
       };
     }
-    case BleCommand.DEPLOYSTART:
-      // Firmware ≥ new build: "8:170" is the Start-inference ACK (ACK_DONE).
-      // Anything else under opcode 8 is a legacy detection payload.
+    case BleCommand.DEPLOYSTART: {
+      // Firmware ≥ new build: "8:170" is the Start-inference ACK (ACK_DONE)
+      // and "8:ERR:<reason>" a start it refused. Anything else under opcode 8
+      // is a detection.
       if (data.trim() === ACK_DONE_TOKEN) {
         return { type: 'DEPLOYSTART_ACK' };
+      }
+      const [head, ...reason] = data.trim().split(':');
+      if (head === 'ERR') {
+        return { type: 'DEPLOYSTART_REFUSED', reason: reason.join(':') };
       }
       return {
         type: 'DEPLOYSTART',
         data: `${data}`,
       };
+    }
 
     case BleCommand.STREAMSTART:
       return {
@@ -292,6 +303,13 @@ const buildResponse = (cmd: BleCommand, data: string): ParsedResponse => {
       return report
         ? { type: 'KWS_STATE', data: report }
         : { type: 'RAW', cmd, data };
+    }
+
+    case BleCommand.IMU_CALIBRATE: {
+      const calibrated = CALIBRATION_STATES[data.trim()];
+      return calibrated === undefined
+        ? { type: 'RAW', cmd, data }
+        : { type: 'IMU_CALIBRATION', calibrated };
     }
 
     default:

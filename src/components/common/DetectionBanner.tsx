@@ -65,7 +65,7 @@ export const describeAge = (receivedAt: Date, now: Date): string => {
  *
  * @param ticking - Whether anything on screen depends on the time passing.
  */
-const useNow = (ticking: boolean): Date => {
+export const useNow = (ticking: boolean): Date => {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     if (!ticking) {

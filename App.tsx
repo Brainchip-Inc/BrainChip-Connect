@@ -25,6 +25,7 @@ import PermissionsScreen from './src/app/screens/Start/PermissionScreen';
 import PrivacyPolicyScreen from './src/app/screens/Start/PrivacyPolicyScreen';
 import TermsAndConditionsScreen from './src/app/screens/Start/TermsAndConditionsScreen';
 import UserProfileScreen from './src/app/screens/UserProfileScreen';
+import CalibrationModal from './src/components/common/CalibrationModal';
 import { followConnection } from './src/app/store/useBleCommandStore';
 import { AppType } from './src/app/store/useLiveSensorStore';
 import BrainChipTheme from './src/app/theme/theme';
@@ -165,6 +166,7 @@ const App = () => {
             />
           </Stack.Navigator>
         </NavigationContainer>
+        <CalibrationModal />
       </PaperProvider>
     </SafeAreaProvider>
   );
