@@ -73,18 +73,19 @@ the data `170`. `bleParser.ts` turns all of this into typed responses.
 | --- | --- | --- |
 | 0, battery | at session start | `<percent>,<state>` |
 | 1, device information | at session start, and by the firmware update to re-identify the board | vendor, model, firmware, hardware and serial, one frame each |
-| 2, application list | at session start, and after a model update | one message per application: `<name>,<description>,<size in KB>` |
+| 2, application list | at session start, and after a model update | one message per application: `<name>,<description>,<size in KB>,<id>`; older firmware leaves out the id |
 | 4, configuration | from the keyword spotting App Controls | `GET`, `<id>:<value>` and `RESET` forms |
-| 5, application details | after each application list entry, and on More Information | model name, input shape, class count, keywords, and `1` when the model learns on the chip |
+| 5, application details | after each application list entry, and on More Information, with the application id | model name, input shape, class count, keywords, `1` when the model learns on the chip, and the application id, which says which card the reply is for |
 | 7, reset | from Factory Reset | acknowledgement, then the board restarts |
-| 8, start | Run Application and Start Inference, with the application id | acknowledgement |
+| 8, start | Run Application and Start Inference, with the application id | acknowledgement, or `ERR:<reason>` for a start the board refuses: `no_model` or `failed`; a fall detection start is followed by a calibration state, as for opcode 16 |
 | 9, stream start | Start Streaming, after asking Android for high connection priority | audio or camera frames follow |
 | 10, stop | Stop Application and Stop Inference | acknowledgement |
 | 11, stream stop | Stop Streaming, after asking Android for balanced connection priority | acknowledgement |
 | 15, keyword spotting state | `GET` at session start, when the keyword dashboard opens and after every model update; `LABEL:<index>:<label>` from the label dialog | a state report; for a label, `LABEL:<index>:OK` or `LABEL:<index>:ERR:<reason>` and then a state report |
+| 16, IMU calibration | from the fall detection calibration dialog | after about 2.5 s, `1` when calibrated or `0` when it failed |
 
 A detection is a message with the start opcode whose data is not an
-acknowledgement: `8:<label>,<confidence>`. Binary frames start with the byte
+acknowledgement or a refusal: `8:<label>,<confidence>`. Binary frames start with the byte
 `0x42` and carry either microphone samples, command `0x0C`, or a camera
 preview chunk, command `0x0D`. The AkidaTag side of all this is
 `src/core/interface/ble_services/ble_initialization.c` in the AkidaTag

@@ -16,8 +16,11 @@ single folder: `info.yaml`, which describes the model, and a matching pair
 `<name>_program_info.bin` and `<name>_program_data.bin`. The app checks that
 all three are present before it sends anything.
 
-For an AkidaTag the name is `kws`, so the pair is `kws_program_info.bin` and
-`kws_program_data.bin`. Every AkidaTag firmware release carries two
+`info.yaml` names the model with its `app` field, and the board stores the
+model under that name. For AkidaTag keyword spotting the name is `kws`, so
+the pair is `kws_program_info.bin` and `kws_program_data.bin`; for fall
+detection it is `fall`, in `akidatag-fall-model-qat.zip`. An AkidaTag keeps
+one model of each, so installing one leaves the other in place. Every AkidaTag firmware release carries two
 packages beside the firmware image: `akidatag-kws-model.zip`, the keyword
 spotting model, and `akidatag-kws-edge-learning-model.zip`, the keyword
 spotting model built for edge learning. Download the one you want from the
@@ -43,7 +46,7 @@ on the board that runs it.
 
 | The app says | What happened | What to do |
 | --- | --- | --- |
-| **Model installed** | The board programmed the model, ran a test inference with it, and is running it now. | Nothing. On an AkidaTag keyword spotting continues with the new model at once. |
+| **Model installed** | The board programmed the model and ran a test inference with it. | Nothing for keyword spotting, which an AkidaTag continues with the new model at once. After a fall detection model, tap **Run Application** on the Fall Detection card. |
 | **Model delivered, but not running** | The board stored and checked the whole model but could not start it. | Restart the board so that it tries again; **Factory Reset** on the Settings screen restarts an AkidaTag. If it still will not run, this is not a model the board can run, and a different package is the way forward. |
 | **Disconnected while installing** | The board stored the whole model, then disconnected or restarted before it said whether the model runs. | Reconnect, then send the package again. |
 | **Model update failed** | The transfer did not complete. The message says why. | Send the package again from the start. |
