@@ -50,6 +50,7 @@ const LiveSensorDataScreen =
 const CalibrationModal =
   require('../src/components/common/CalibrationModal').default;
 const {
+  default: FallDetectionBanner,
   FALL_ALERT_HOLD_MS,
 } = require('../src/components/common/FallDetectionBanner');
 const { useBleCommandStore } = require('../src/app/store/useBleCommandStore');
@@ -200,7 +201,28 @@ describe('the Fall Detection card', () => {
 
     await wait(2000);
     expect(textOf(renderer)).not.toContain('Fall detected');
-    expect(textOf(renderer)).toContain('Detecting…');
+    expect(textOf(renderer)).toContain('Detecting… Last fall 30 s ago');
+    await unmount(renderer);
+  });
+
+  // A banner that grew by a line when a fall arrived pushed Stop
+  // Application under a finger reaching for it, so every state has two.
+  it('shows two lines in every state, so its buttons stay put', async () => {
+    useBleCommandStore.setState({ imuCalibration: 'uncalibrated' });
+    const renderer = await mount(<DeviceApplicationsScreen />);
+    /** The banner's text, run together. */
+    const banner = () =>
+      textOf({ root: renderer.root.findByType(FallDetectionBanner) } as never);
+
+    expect(banner()).toBe(
+      'Calibrate the board to start detecting It reports no falls until it is calibrated.',
+    );
+    await ReactTestRenderer.act(() => {
+      useBleCommandStore.setState({ imuCalibration: 'calibrated' });
+    });
+    expect(banner()).toBe('Detecting… No fall detected yet');
+    await reportFall();
+    expect(banner()).toBe('Fall detected 93.4% Confidence just now');
     await unmount(renderer);
   });
 

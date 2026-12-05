@@ -141,8 +141,8 @@ clears the one before it, so the board waits for a new one.
 ![The Fall Detection dashboard after a fall](../../../assets/screenshots/fall-detection-dashboard.png)
 
 - **Detection** reads **Detecting…** while the board watches for a fall,
-  and **Calibrate the board to start detecting** while it waits for a
-  calibration. When the board reports a fall, the banner turns red with
+  with how long ago the last one was, and **Calibrate the board to start
+  detecting** while it waits for a calibration. When the board reports a fall, the banner turns red with
   **Fall detected**, the board's confidence and how long ago it arrived,
   and stays that way for 30 seconds, because the board reports each fall
   once. The same banner shows on the active card.
