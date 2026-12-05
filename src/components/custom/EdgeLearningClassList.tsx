@@ -1,12 +1,15 @@
-import { Check, Circle, CircleDot } from 'lucide-react-native';
+import { Check, Circle, CircleDot, Pencil } from 'lucide-react-native';
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { Colors } from '../../app/theme/theme';
 import { EdgeLearningClass, EdgeLearningState } from '../../types/edgeLearning';
 
 interface EdgeLearningClassListProps {
   edgeLearning: EdgeLearningState;
+  /** Whether labels can be changed, which waits while a command is in flight. */
+  editable: boolean;
+  onEditLabel: (edgeClass: EdgeLearningClass) => void;
 }
 
 /**
@@ -32,6 +35,8 @@ const statusOf = (
  */
 const EdgeLearningClassList = ({
   edgeLearning,
+  editable,
+  onEditLabel,
 }: EdgeLearningClassListProps) => {
   const { classes } = edgeLearning;
   const learnedCount = classes.filter(edgeClass => edgeClass.learned).length;
@@ -50,6 +55,8 @@ const EdgeLearningClassList = ({
           edgeClass={edgeClass}
           status={statusOf(edgeLearning, edgeClass.index)}
           showSelection={edgeLearning.phase !== 'off'}
+          editable={editable}
+          onEditLabel={onEditLabel}
         />
       ))}
     </View>
@@ -62,6 +69,8 @@ interface ClassRowProps {
   status: string | null;
   /** Whether to mark the class the board is on, which it is only while on. */
   showSelection: boolean;
+  editable: boolean;
+  onEditLabel: (edgeClass: EdgeLearningClass) => void;
 }
 
 /**
@@ -70,7 +79,13 @@ interface ClassRowProps {
  *
  * @returns The row.
  */
-const ClassRow = ({ edgeClass, status, showSelection }: ClassRowProps) => {
+const ClassRow = ({
+  edgeClass,
+  status,
+  showSelection,
+  editable,
+  onEditLabel,
+}: ClassRowProps) => {
   const selected = status !== null;
   const Marker = selected ? CircleDot : Circle;
   const details = [`Class ${edgeClass.index + 1}`, status]
@@ -102,6 +117,18 @@ const ClassRow = ({ edgeClass, status, showSelection }: ClassRowProps) => {
           {edgeClass.learned ? 'Learned' : 'Empty'}
         </Text>
       </View>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`Label ${edgeClass.label}`}
+        disabled={!editable}
+        onPress={() => onEditLabel(edgeClass)}
+        style={styles.editButton}
+      >
+        <Pencil
+          size={16}
+          color={editable ? Colors.text.secondary : Colors.text.disabled}
+        />
+      </TouchableOpacity>
     </View>
   );
 };
@@ -139,7 +166,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border.light,
     paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingLeft: 12,
+    paddingRight: 4,
   },
   rowSelected: {
     borderColor: Colors.primary,
@@ -182,5 +210,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: Colors.text.primary,
+  },
+  editButton: {
+    padding: 8,
   },
 });

@@ -45,3 +45,21 @@ export const EDGE_LEARNING_OFF: EdgeLearningState = {
   selectedIndex: 0,
   classes: [],
 };
+
+/** The longest label the board stores for a class. */
+export const EDGE_LABEL_MAX_LENGTH = 16;
+
+// Letters, digits, space, '-' and '_', with no space at either end: anything
+// else would break the comma and colon delimited frames the label travels in.
+const EDGE_LABEL_PATTERN =
+  /^(?:[A-Za-z0-9_-]|[A-Za-z0-9_-][A-Za-z0-9 _-]*[A-Za-z0-9_-])$/;
+
+/**
+ * Whether the board will store a label, checked before it is sent.
+ *
+ * @param label - The label to check; empty asks for the default back.
+ * @returns True for an empty label or one the board accepts.
+ */
+export const isValidEdgeLabel = (label: string): boolean =>
+  label === '' ||
+  (label.length <= EDGE_LABEL_MAX_LENGTH && EDGE_LABEL_PATTERN.test(label));

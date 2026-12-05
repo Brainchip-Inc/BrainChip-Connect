@@ -8,7 +8,12 @@ import {
   PreviewChunk,
   parsePreviewChunk,
 } from './cameraPreview';
-import { KwsStateReport, parseKwsStateReport } from './kwsState';
+import {
+  EdgeLabelReply,
+  KwsStateReport,
+  parseEdgeLabelReply,
+  parseKwsStateReport,
+} from './kwsState';
 
 export interface DeviceInfo {
   vendor: string;
@@ -72,7 +77,8 @@ export type ParsedResponse =
       reason: ConfigSetReason;
     }
   | { type: 'CONFIG_RESET_ACK' }
-  | { type: 'KWS_STATE'; data: KwsStateReport };
+  | { type: 'KWS_STATE'; data: KwsStateReport }
+  | { type: 'EDGE_LABEL_REPLY'; data: EdgeLabelReply };
 
 // Binary mic-stream frame (first byte 0x42 'B', cmd 0x0C CMD_STREAM_WAVE).
 // Envelope mode: 134 bytes, n_samples=64 (32 min/max pairs).
@@ -276,6 +282,12 @@ const buildResponse = (cmd: BleCommand, data: string): ParsedResponse => {
     }
 
     case BleCommand.KWS_STATE: {
+      // A label reply and a state report share the command; only the reply
+      // starts with its tag.
+      const reply = parseEdgeLabelReply(data);
+      if (reply) {
+        return { type: 'EDGE_LABEL_REPLY', data: reply };
+      }
       const report = parseKwsStateReport(data);
       return report
         ? { type: 'KWS_STATE', data: report }

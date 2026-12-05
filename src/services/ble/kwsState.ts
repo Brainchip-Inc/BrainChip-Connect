@@ -13,6 +13,11 @@ export interface KwsStateReport {
   edgeLearning: EdgeLearningState;
 }
 
+/** The board's answer to a label it was asked to store. */
+export type EdgeLabelReply =
+  | { index: number; ok: true }
+  | { index: number; ok: false; reason: string };
+
 const PHASES: Record<string, EdgeLearningPhase> = {
   '0': 'off',
   '1': 'selecting',
@@ -74,4 +79,26 @@ export const parseKwsStateReport = (data: string): KwsStateReport | null => {
     inferenceRunning,
     edgeLearning: { phase, selectedIndex, classes },
   };
+};
+
+/**
+ * Parse the board's answer to a label: `LABEL:<index>:OK` or
+ * `LABEL:<index>:ERR:<reason>`.
+ *
+ * @param data - The reply's data.
+ * @returns The answer, or null when the data is not a label reply.
+ */
+export const parseEdgeLabelReply = (data: string): EdgeLabelReply | null => {
+  const [tag, indexField, status, reason] = data.split(':');
+  const index = wholeNumber(indexField);
+  if (tag !== 'LABEL' || index === null) {
+    return null;
+  }
+  if (status === 'OK') {
+    return { index, ok: true };
+  }
+  if (status === 'ERR') {
+    return { index, ok: false, reason: reason ?? '' };
+  }
+  return null;
 };

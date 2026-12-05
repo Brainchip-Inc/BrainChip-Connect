@@ -1,13 +1,14 @@
 import { Box } from 'lucide-react-native';
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Button, Switch, Text } from 'react-native-paper';
 import { useEdgeLearning } from '../../app/hooks/useEdgeLearning';
 import { useBleCommandStore } from '../../app/store/useBleCommandStore';
 import { AppType } from '../../app/store/useLiveSensorStore';
 import { Colors } from '../../app/theme/theme';
-import { EdgeCommand } from '../../types/edgeLearning';
+import { EdgeCommand, EdgeLearningClass } from '../../types/edgeLearning';
 import EdgeLearningClassList from './EdgeLearningClassList';
+import EdgeLearningLabelDialog from './EdgeLearningLabelDialog';
 
 interface EdgeLearningSectionProps {
   appType: AppType;
@@ -27,8 +28,8 @@ const EdgeLearningSection = ({ appType, title }: EdgeLearningSectionProps) =>
   ) : null;
 
 /**
- * The switch, the classes the board can learn, and the commands that learn,
- * move between and reset them.
+ * The switch, the classes the board can learn with their labels, and the
+ * commands that learn, move between and reset them.
  *
  * @returns The controls.
  */
@@ -47,7 +48,11 @@ const EdgeLearningControls = ({ appType, title }: EdgeLearningSectionProps) => {
     startLearning,
     nextClass,
     resetAllClasses,
+    saveLabel,
   } = useEdgeLearning();
+  const [labelTarget, setLabelTarget] = useState<EdgeLearningClass | null>(
+    null,
+  );
 
   const learningOn = edgeLearning.phase !== 'off';
   // Only a board that reports its state says when a session is under way;
@@ -99,7 +104,11 @@ const EdgeLearningControls = ({ appType, title }: EdgeLearningSectionProps) => {
       </View>
       <Text style={styles.note}>{note()}</Text>
       {reportsState && edgeLearning.classes.length > 0 && (
-        <EdgeLearningClassList edgeLearning={edgeLearning} />
+        <EdgeLearningClassList
+          edgeLearning={edgeLearning}
+          editable={!waitingForBoard}
+          onEditLabel={setLabelTarget}
+        />
       )}
       {learningOn && (
         <>
@@ -140,6 +149,11 @@ const EdgeLearningControls = ({ appType, title }: EdgeLearningSectionProps) => {
           </Text>
         </>
       )}
+      <EdgeLearningLabelDialog
+        edgeClass={labelTarget}
+        onClose={() => setLabelTarget(null)}
+        onSave={label => saveLabel(labelTarget?.index ?? 0, label)}
+      />
     </>
   );
 };

@@ -1,6 +1,7 @@
 /**
- * Pins the board's keyword spotting state report (command 15), byte for
- * byte as the AkidaTag firmware sends it, and what the session makes of it.
+ * Pins the board's keyword spotting state report (command 15) and the label
+ * replies that share its command, byte for byte as the AkidaTag firmware
+ * sends them, and what the session makes of them.
  *
  * The dashboard used to decide on its own whether inference ran, from the
  * commands it had sent, so edge learning, which the board pauses inference
@@ -50,6 +51,7 @@ jest.mock('../src/services/ble/bleManager', () => ({
 const { parseBleMessage } = require('../src/services/ble/bleParser');
 const { BleCommand } = require('../src/services/ble/bleCommands');
 const { useBleCommandStore } = require('../src/app/store/useBleCommandStore');
+const { isValidEdgeLabel } = require('../src/types/edgeLearning');
 
 const BOARD = {
   id: 'AA:BB:CC:DD:EE:01',
@@ -167,6 +169,43 @@ describe('the state report', () => {
   });
 });
 
+describe('the label reply', () => {
+  it('reads a stored label', () => {
+    expect(parse([frame(0, 0, '15:LABEL:1:OK')])).toEqual({
+      type: 'EDGE_LABEL_REPLY',
+      data: { index: 1, ok: true },
+    });
+  });
+
+  it('reads a refused label with its reason', () => {
+    expect(parse([frame(0, 0, '15:LABEL:2:ERR:CHARS')])).toEqual({
+      type: 'EDGE_LABEL_REPLY',
+      data: { index: 2, ok: false, reason: 'CHARS' },
+    });
+  });
+});
+
+describe('labels the app sends', () => {
+  it.each(['', 'Hey Akida', 'lights_on-2', 'A', 'x'.repeat(16)])(
+    'accepts "%s"',
+    label => {
+      expect(isValidEdgeLabel(label)).toBe(true);
+    },
+  );
+
+  it.each([
+    ' lead',
+    'trail ',
+    'comma,',
+    'colon:',
+    'semi;',
+    'é',
+    'x'.repeat(17),
+  ])('refuses "%s"', label => {
+    expect(isValidEdgeLabel(label)).toBe(false);
+  });
+});
+
 describe('the session', () => {
   beforeEach(async () => {
     mockSendCommand.mockClear();
@@ -219,5 +258,40 @@ describe('the session', () => {
       selectedIndex: 0,
       classes: [],
     });
+  });
+
+  it('sends a label and hands back the answer for that class', async () => {
+    const saved = useBleCommandStore
+      .getState()
+      .setEdgeClassLabel(1, 'Lights on');
+    await Promise.resolve();
+
+    expect(mockSendCommand).toHaveBeenLastCalledWith(
+      BOARD.id,
+      `${BleCommand.KWS_STATE}:LABEL:1:Lights on`,
+    );
+    deliver([frame(0, 0, '15:LABEL:2:OK')]);
+    deliver([frame(0, 0, '15:LABEL:1:ERR:FS')]);
+
+    await expect(saved).resolves.toEqual({
+      index: 1,
+      ok: false,
+      reason: 'FS',
+    });
+  });
+
+  it('gives up on a label the board never answers', async () => {
+    jest.useFakeTimers();
+    try {
+      const failure = useBleCommandStore
+        .getState()
+        .setEdgeClassLabel(0, '')
+        .catch((error: Error) => error.message);
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(await failure).toBe('No answer to the label.');
+      expect(useBleCommandStore.getState().edgeLabelResolver).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

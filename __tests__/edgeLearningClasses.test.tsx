@@ -3,17 +3,19 @@
  * board that reports its state the way the AkidaTag firmware does.
  *
  * With edge learning on, the dashboard used to show three buttons and
- * nothing else: not which class the board was on, nor which classes it had
- * already learned. It now lists the classes from the board's state report
- * and marks the one the board is on. The board resets every class together,
- * so the dashboard offers only that, and asks first.
+ * nothing else: not which class the board was on, not which classes it had
+ * already learned, and only the board's own names for them. It now lists
+ * the classes from the board's state report, lets each be labelled, checks a
+ * label before sending it, and says in plain words why the board refused
+ * one. The board resets every class together, so the dashboard offers only
+ * that, and asks first.
  *
  * @format
  */
 
 import React from 'react';
-import { Alert } from 'react-native';
-import { Button, Provider as PaperProvider } from 'react-native-paper';
+import { Alert, TextInput } from 'react-native';
+import { Button, Modal, Provider as PaperProvider } from 'react-native-paper';
 import ReactTestRenderer from 'react-test-renderer';
 import { BleData } from '../src/types/bleData';
 
@@ -83,6 +85,9 @@ const BOARD = {
   serviceUUIDs: null,
 };
 
+const LABEL_RULE =
+  'Use up to 16 letters, digits, spaces, - or _, with no space at the start or end.';
+
 /**
  * One frame as the board notifies it, its length counting the CR.
  *
@@ -98,9 +103,13 @@ const frame = (frameType: number, index: number, data: string): string =>
  *
  * @param edge - 0 off, 1 choosing a class, 2 learning it.
  * @param selected - The index of the class the board is on.
+ * @param labels - The three classes' labels.
  */
-const boardReports = async (edge: 0 | 1 | 2, selected: number) => {
-  const labels = ['Hey Akida', 'cls_13', 'cls_14'];
+const boardReports = async (
+  edge: 0 | 1 | 2,
+  selected: number,
+  labels = ['Hey Akida', 'cls_13', 'cls_14'],
+) => {
   const frames = [
     frame(1, 0, `15:${edge === 0 ? 1 : 0},${edge},${selected},3,`),
     ...labels.map((label, i) =>
@@ -180,6 +189,38 @@ const press = async (
 ) => {
   await ReactTestRenderer.act(async () => {
     buttonLabelled(renderer, label)!.props.onPress();
+  });
+};
+
+/** The label dialog's text field, the only one capped at 16 characters. */
+const labelField = (renderer: ReactTestRenderer.ReactTestRenderer) =>
+  renderer.root
+    .findAllByType(TextInput)
+    .find(field => field.props.maxLength === 16);
+
+/** Whether the label dialog is open, as it stays drawn while it closes. */
+const dialogOpen = (renderer: ReactTestRenderer.ReactTestRenderer) =>
+  renderer.root.findAllByType(Modal).some(modal => modal.props.visible);
+
+/**
+ * Open the label dialog for a class and type a label into it.
+ *
+ * @param renderer - The mounted tree.
+ * @param label - The class's current label.
+ * @param text - What the user types.
+ */
+const typeLabel = async (
+  renderer: ReactTestRenderer.ReactTestRenderer,
+  label: string,
+  text: string,
+) => {
+  await ReactTestRenderer.act(async () => {
+    renderer.root
+      .findAll(node => node.props.accessibilityLabel === `Label ${label}`)[0]
+      .props.onPress();
+  });
+  await ReactTestRenderer.act(async () => {
+    labelField(renderer)!.props.onChangeText(text);
   });
 };
 
@@ -263,6 +304,54 @@ describe('the class list', () => {
 
     expect(textOf(renderer.root)).not.toContain('Classes');
     expect(textOf(renderer.root)).toContain('Teach AkidaTag keywords');
+    await unmount(renderer);
+  });
+});
+
+describe('labelling a class', () => {
+  it('explains a label the board would refuse and does not send it', async () => {
+    const renderer = await mountDashboard();
+    await boardReports(0, 0);
+    mockSendCommand.mockClear();
+
+    await typeLabel(renderer, 'cls_13', 'Lights, on');
+
+    expect(textOf(renderer.root)).toContain(LABEL_RULE);
+    expect(buttonLabelled(renderer, 'Save')!.props.disabled).toBe(true);
+    expect(mockSendCommand).not.toHaveBeenCalled();
+    await unmount(renderer);
+  });
+
+  it('saves a label on the board and shows it once the board reports it', async () => {
+    const renderer = await mountDashboard();
+    await boardReports(0, 0);
+    await typeLabel(renderer, 'cls_13', '  Lights on ');
+
+    await press(renderer, 'Save');
+    expect(mockSendCommand).toHaveBeenLastCalledWith(
+      BOARD.id,
+      `${BleCommand.KWS_STATE}:LABEL:1:Lights on`,
+    );
+    await deliver([frame(0, 0, '15:LABEL:1:OK')]);
+    await boardReports(0, 0, ['Hey Akida', 'Lights on', 'cls_14']);
+
+    expect(dialogOpen(renderer)).toBe(false);
+    expect(textOf(renderer.root)).toContain('Lights on Class 2 Empty');
+    await unmount(renderer);
+  });
+
+  it('keeps the dialog open with the reason the board refused it', async () => {
+    const renderer = await mountDashboard();
+    await boardReports(0, 0);
+    await typeLabel(renderer, 'cls_13', 'Lights on');
+
+    await press(renderer, 'Save');
+    await deliver([frame(0, 0, '15:LABEL:1:ERR:FS')]);
+
+    expect(dialogOpen(renderer)).toBe(true);
+    expect(textOf(renderer.root)).toContain(
+      'Your AkidaTag did not save the label. It could not save the label. Try again.',
+    );
     await unmount(renderer);
   });
 });

@@ -4,6 +4,7 @@ import BleService from '../../services/ble/bleManager';
 import {
   describeEdgeCommand,
   describeEdgeCommandFailure,
+  describeLabelRefusal,
 } from '../../services/ble/edgeLearningAnnouncement';
 import { EdgeCommand } from '../../types/edgeLearning';
 import { useBleCommandStore } from '../store/useBleCommandStore';
@@ -25,6 +26,9 @@ export const useEdgeLearning = () => {
   const reportsState = useBleCommandStore(state => state.boardReportsKwsState);
   const edgeLearning = useBleCommandStore(state => state.edgeLearning);
   const requestKwsState = useBleCommandStore(state => state.requestKwsState);
+  const setEdgeClassLabel = useBleCommandStore(
+    state => state.setEdgeClassLabel,
+  );
   const [pendingCommand, setPendingCommand] = useState<EdgeCommand | null>(
     null,
   );
@@ -123,6 +127,25 @@ export const useEdgeLearning = () => {
     );
   };
 
+  /**
+   * Ask the board to store a label for one class.
+   *
+   * @param index - The class's place in the board's list.
+   * @param label - A label `isValidEdgeLabel` accepts.
+   * @returns Null once the board stored it, else what to tell the user.
+   */
+  const saveLabel = async (
+    index: number,
+    label: string,
+  ): Promise<string | null> => {
+    try {
+      const reply = await setEdgeClassLabel(index, label);
+      return reply.ok ? null : describeLabelRefusal(reply.reason, boardName);
+    } catch {
+      return `Your ${boardName} did not confirm the label, so it may not be saved.`;
+    }
+  };
+
   return {
     boardName,
     reportsState,
@@ -132,5 +155,6 @@ export const useEdgeLearning = () => {
     startLearning: () => send(EdgeCommand.StartLearning),
     nextClass,
     resetAllClasses,
+    saveLabel,
   };
 };

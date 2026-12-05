@@ -7,6 +7,7 @@ import { BLEDevice, useBleStore } from './useBleStore';
 import { useEventsStore } from './useEventStore';
 import BleConnectionHelper from '../utils/BleConnectionHelper';
 import { AppsList, WavePayload } from '../../services/ble/bleParser';
+import { EdgeLabelReply } from '../../services/ble/kwsState';
 import { PreviewAssembler } from '../../services/ble/cameraPreview';
 import { grayscalePngDataUri } from '../../services/image/grayscalePng';
 import { CameraPreviewFrame } from '../../types/cameraPreview';
@@ -87,6 +88,15 @@ const DEPLOY_START_ACK_TIMEOUT_MS = 10000;
 /** How long to wait for the board to confirm a stop, which loads nothing. */
 const DEPLOY_STOP_ACK_TIMEOUT_MS = 3000;
 
+/** How long to wait for the board to answer a label it was asked to store. */
+const EDGE_LABEL_REPLY_TIMEOUT_MS = 5000;
+
+/** Hands the board's answer to the label request waiting for it. */
+type EdgeLabelResolver = {
+  index: number;
+  resolve: (reply: EdgeLabelReply) => void;
+};
+
 // Preview chunks are put together here, outside the store's state, because a
 // half-built image is nothing the UI should ever see.
 const previewAssembler = new PreviewAssembler();
@@ -142,6 +152,7 @@ interface BleCommandState {
   // acknowledged commands.
   boardReportsKwsState: boolean;
   edgeLearning: EdgeLearningState;
+  edgeLabelResolver: EdgeLabelResolver | null;
 
   // 🔹 Session lifecycle
   startDeviceSession: (device: BLEDevice) => Promise<void>;
@@ -182,8 +193,9 @@ interface BleCommandState {
   }>;
   resetKwsConfig: () => Promise<void>;
 
-  // 🔹 Keyword spotting state
+  // 🔹 Keyword spotting state and edge learning labels
   requestKwsState: () => Promise<void>;
+  setEdgeClassLabel: (index: number, label: string) => Promise<EdgeLabelReply>;
 }
 
 export const useBleCommandStore = create<BleCommandState>((set, get) => ({
@@ -225,6 +237,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
 
   boardReportsKwsState: false,
   edgeLearning: EDGE_LEARNING_OFF,
+  edgeLabelResolver: null,
 
   // ✅ DEVICE SESSION START
   startDeviceSession: async (device: BLEDevice) => {
@@ -276,6 +289,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       cameraPreview: null,
       boardReportsKwsState: false,
       edgeLearning: EDGE_LEARNING_OFF,
+      edgeLabelResolver: null,
     });
     previewAssembler.reset();
   },
@@ -605,6 +619,15 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
                 edgeLearning: data.data.edgeLearning,
               });
               break;
+
+            case 'EDGE_LABEL_REPLY': {
+              const resolver = get().edgeLabelResolver;
+              if (resolver && resolver.index === data.data.index) {
+                set({ edgeLabelResolver: null });
+                resolver.resolve(data.data);
+              }
+              break;
+            }
 
             default:
               break;
@@ -976,6 +999,46 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       await BleService.sendCommand(deviceId, `${BleCommand.KWS_STATE}:GET`);
     } catch {
       if (__DEV__) console.warn('State report request failed');
+    }
+  },
+
+  /**
+   * Ask the board to store a label for one edge learning class. A stored
+   * label reaches the class list through the state report that follows.
+   *
+   * @param index - The class's place in the board's list.
+   * @param label - A label `isValidEdgeLabel` accepts; empty restores the
+   *   default.
+   * @returns The board's answer.
+   * @throws Error if the board is not connected or does not answer in time.
+   */
+  setEdgeClassLabel: async (index: number, label: string) => {
+    const deviceId = get().connectedDevice?.id;
+    if (!deviceId) throw new Error('Device not connected');
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let thisResolver: EdgeLabelResolver | null = null;
+    try {
+      const reply = new Promise<EdgeLabelReply>(resolve => {
+        thisResolver = { index, resolve };
+        set({ edgeLabelResolver: thisResolver });
+      });
+      await BleService.sendCommand(
+        deviceId,
+        `${BleCommand.KWS_STATE}:LABEL:${index}:${label}`,
+      );
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('No answer to the label.')),
+          EDGE_LABEL_REPLY_TIMEOUT_MS,
+        );
+      });
+      return await Promise.race([reply, timeout]);
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (thisResolver && get().edgeLabelResolver === thisResolver) {
+        set({ edgeLabelResolver: null });
+      }
     }
   },
 }));
