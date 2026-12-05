@@ -4,7 +4,7 @@ import { EdgeCommand } from '../../types/edgeLearning';
 const COMMAND_LABELS: Record<EdgeCommand, string> = {
   [EdgeCommand.ToggleLearningMode]: 'Edge Learning',
   [EdgeCommand.StartLearning]: 'Start Learning',
-  [EdgeCommand.DeleteClass]: 'Delete Class',
+  [EdgeCommand.ResetAllClasses]: 'Reset All Classes',
   [EdgeCommand.NextClass]: 'Next Class',
 };
 
@@ -12,7 +12,7 @@ const COMMAND_LABELS: Record<EdgeCommand, string> = {
 const UNCHANGED_OUTCOMES: Record<EdgeCommand, string> = {
   [EdgeCommand.ToggleLearningMode]: 'Edge Learning stays as it was.',
   [EdgeCommand.StartLearning]: 'Learning has not started.',
-  [EdgeCommand.DeleteClass]: 'No class was deleted.',
+  [EdgeCommand.ResetAllClasses]: 'No class was reset.',
   [EdgeCommand.NextClass]: 'The class was not changed.',
 };
 

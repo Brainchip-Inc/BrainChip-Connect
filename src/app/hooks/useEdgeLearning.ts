@@ -74,14 +74,12 @@ export const useEdgeLearning = () => {
   };
 
   /**
-   * Send a class command, which the board takes silently, and confirm it.
+   * Confirm a class command to a board whose reports will not show it.
    *
-   * @param command - Delete the current class or move to the next one.
+   * @param command - The command the board acknowledged.
    */
-  const sendClassCommand = async (
-    command: EdgeCommand.DeleteClass | EdgeCommand.NextClass,
-  ) => {
-    if (await send(command)) {
+  const confirmWithoutReport = (command: EdgeCommand) => {
+    if (!reportsState) {
       Alert.alert(
         'Command sent',
         `Your ${boardName} took the ${describeEdgeCommand(command)} command.`,
@@ -100,13 +98,39 @@ export const useEdgeLearning = () => {
     }
   };
 
+  const nextClass = async () => {
+    if (await send(EdgeCommand.NextClass)) {
+      confirmWithoutReport(EdgeCommand.NextClass);
+    }
+  };
+
+  const resetAllClasses = () => {
+    Alert.alert(
+      'Reset all classes?',
+      `Your ${boardName} forgets every class it has learned, and every label goes back to its default.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset All',
+          style: 'destructive',
+          onPress: async () => {
+            if (await send(EdgeCommand.ResetAllClasses)) {
+              confirmWithoutReport(EdgeCommand.ResetAllClasses);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   return {
     boardName,
+    reportsState,
     edgeLearning,
     pendingCommand,
     toggle,
     startLearning: () => send(EdgeCommand.StartLearning),
-    nextClass: () => sendClassCommand(EdgeCommand.NextClass),
-    deleteClass: () => sendClassCommand(EdgeCommand.DeleteClass),
+    nextClass,
+    resetAllClasses,
   };
 };

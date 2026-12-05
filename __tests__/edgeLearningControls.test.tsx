@@ -266,7 +266,7 @@ describe('the Start Learning button', () => {
     expect(buttonLabelled(renderer, 'Start Learning')!.props.loading).toBe(
       true,
     );
-    for (const label of ['Start Learning', 'Next Class', 'Delete Class']) {
+    for (const label of ['Start Learning', 'Next Class', 'Reset All Classes']) {
       expect(buttonLabelled(renderer, label)!.props.disabled).toBe(true);
     }
     expect(edgeSwitch(renderer).props.disabled).toBe(true);

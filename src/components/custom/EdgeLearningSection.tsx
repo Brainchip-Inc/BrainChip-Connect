@@ -7,6 +7,7 @@ import { useBleCommandStore } from '../../app/store/useBleCommandStore';
 import { AppType } from '../../app/store/useLiveSensorStore';
 import { Colors } from '../../app/theme/theme';
 import { EdgeCommand } from '../../types/edgeLearning';
+import EdgeLearningClassList from './EdgeLearningClassList';
 
 interface EdgeLearningSectionProps {
   appType: AppType;
@@ -26,7 +27,8 @@ const EdgeLearningSection = ({ appType, title }: EdgeLearningSectionProps) =>
   ) : null;
 
 /**
- * The switch and the commands that learn and move between classes.
+ * The switch, the classes the board can learn, and the commands that learn,
+ * move between and reset them.
  *
  * @returns The controls.
  */
@@ -38,16 +40,25 @@ const EdgeLearningControls = ({ appType, title }: EdgeLearningSectionProps) => {
   );
   const {
     boardName,
+    reportsState,
     edgeLearning,
     pendingCommand,
     toggle,
     startLearning,
     nextClass,
-    deleteClass,
+    resetAllClasses,
   } = useEdgeLearning();
 
   const learningOn = edgeLearning.phase !== 'off';
+  // Only a board that reports its state says when a session is under way;
+  // until then every command stays available, as it always has.
+  const learningClass = reportsState && edgeLearning.phase === 'learning';
   const waitingForBoard = pendingCommand !== null;
+  const selectedClass = reportsState
+    ? edgeLearning.classes.find(
+        edgeClass => edgeClass.index === edgeLearning.selectedIndex,
+      )
+    : undefined;
 
   const note = () => {
     if (!supportsEdgeLearning) {
@@ -56,6 +67,14 @@ const EdgeLearningControls = ({ appType, title }: EdgeLearningSectionProps) => {
     if (waitingForBoard) return `Waiting for ${boardName} to confirm…`;
     if (learningOn) return 'Inference is paused while Edge Learning is on.';
     return `Teach ${boardName} keywords of your own. Inference pauses while Edge Learning is on.`;
+  };
+
+  const instruction = () => {
+    if (!selectedClass || !learningOn) return null;
+    if (learningClass) {
+      return `Say “${selectedClass.label}” each time ${boardName} asks for it. Stop Learning keeps what it has learned so far.`;
+    }
+    return `Tap Start Learning to teach ${boardName} “${selectedClass.label}”, or Next Class to pick another.`;
   };
 
   return (
@@ -79,34 +98,47 @@ const EdgeLearningControls = ({ appType, title }: EdgeLearningSectionProps) => {
         </View>
       </View>
       <Text style={styles.note}>{note()}</Text>
+      {reportsState && edgeLearning.classes.length > 0 && (
+        <EdgeLearningClassList edgeLearning={edgeLearning} />
+      )}
       {learningOn && (
-        <View style={styles.buttons}>
-          <Button
-            mode="contained"
-            loading={pendingCommand === EdgeCommand.StartLearning}
-            disabled={waitingForBoard}
-            onPress={startLearning}
-          >
-            Start Learning
-          </Button>
-          <Button
-            mode="contained"
-            loading={pendingCommand === EdgeCommand.NextClass}
-            disabled={waitingForBoard}
-            onPress={nextClass}
-          >
-            Next Class
-          </Button>
-          <Button
-            mode="contained"
-            buttonColor={Colors.error}
-            loading={pendingCommand === EdgeCommand.DeleteClass}
-            disabled={waitingForBoard}
-            onPress={deleteClass}
-          >
-            Delete Class
-          </Button>
-        </View>
+        <>
+          {instruction() && (
+            <Text style={styles.instruction}>{instruction()}</Text>
+          )}
+          <View style={styles.buttons}>
+            <Button
+              mode="contained"
+              loading={pendingCommand === EdgeCommand.StartLearning}
+              disabled={waitingForBoard}
+              onPress={startLearning}
+            >
+              {learningClass ? 'Stop Learning' : 'Start Learning'}
+            </Button>
+            <Button
+              mode="outlined"
+              loading={pendingCommand === EdgeCommand.NextClass}
+              disabled={waitingForBoard || learningClass}
+              onPress={nextClass}
+            >
+              Next Class
+            </Button>
+            <Button
+              mode="outlined"
+              textColor={Colors.error}
+              style={!(waitingForBoard || learningClass) && styles.resetButton}
+              loading={pendingCommand === EdgeCommand.ResetAllClasses}
+              disabled={waitingForBoard || learningClass}
+              onPress={resetAllClasses}
+            >
+              Reset All Classes
+            </Button>
+          </View>
+          <Text style={styles.note}>
+            Classes can only be reset together: Reset All Classes forgets every
+            learned class and puts every label back to its default.
+          </Text>
+        </>
       )}
     </>
   );
@@ -142,8 +174,18 @@ const styles = StyleSheet.create({
     color: Colors.text.secondary,
     marginTop: 4,
   },
+  instruction: {
+    fontFamily: 'Inter',
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.primary,
+    marginTop: 10,
+  },
   buttons: {
     marginTop: 12,
     gap: 10,
+  },
+  resetButton: {
+    borderColor: Colors.error,
   },
 });
