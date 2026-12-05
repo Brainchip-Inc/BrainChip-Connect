@@ -6,20 +6,32 @@ import {
   describeEdgeCommandFailure,
 } from '../../services/ble/edgeLearningAnnouncement';
 import { EdgeCommand } from '../../types/edgeLearning';
+import { useBleCommandStore } from '../store/useBleCommandStore';
 import { nameForDevice, useBleStore } from '../store/useBleStore';
 
 /**
- * Owns edge learning on the connected board: whether it is on, the command
- * waiting for the board, and what to tell the user when one fails.
+ * Owns edge learning on the connected board: what the board last reported,
+ * the command waiting for it, and what to tell the user when one fails.
+ *
+ * A board that sends state reports is the only judge of what a command did,
+ * since it ignores one that does not apply, so its controls follow those
+ * reports. Firmware without them leaves the controls following the commands
+ * the board acknowledged, as they always have.
  */
 export const useEdgeLearning = () => {
   const connectedDevice = useBleStore(state => state.connectedDevice);
   const deviceId = connectedDevice?.id ?? 'Unknown';
   const boardName = nameForDevice(connectedDevice);
-  const [learningOn, setLearningOn] = useState(false);
+  const reportsState = useBleCommandStore(state => state.boardReportsKwsState);
+  const edgeLearning = useBleCommandStore(state => state.edgeLearning);
+  const requestKwsState = useBleCommandStore(state => state.requestKwsState);
   const [pendingCommand, setPendingCommand] = useState<EdgeCommand | null>(
     null,
   );
+
+  useEffect(() => {
+    requestKwsState();
+  }, [requestKwsState]);
 
   useEffect(() => {
     const sub = BleService.subscribeToEdgeLearningAck(deviceId, ack => {
@@ -39,10 +51,6 @@ export const useEdgeLearning = () => {
 
   /**
    * Send one edge learning command and say so if the board does not take it.
-   *
-   * The controls keep showing the state the board last confirmed until this
-   * resolves, so a board that has stopped answering is never shown as one
-   * that took the command.
    *
    * @param command - The command to write.
    * @returns Whether the board acknowledged it.
@@ -82,14 +90,19 @@ export const useEdgeLearning = () => {
   };
 
   const toggle = async () => {
-    if (await send(EdgeCommand.ToggleLearningMode)) {
-      setLearningOn(on => !on);
+    if ((await send(EdgeCommand.ToggleLearningMode)) && !reportsState) {
+      useBleCommandStore.setState(state => ({
+        edgeLearning: {
+          ...state.edgeLearning,
+          phase: state.edgeLearning.phase === 'off' ? 'selecting' : 'off',
+        },
+      }));
     }
   };
 
   return {
     boardName,
-    learningOn,
+    edgeLearning,
     pendingCommand,
     toggle,
     startLearning: () => send(EdgeCommand.StartLearning),

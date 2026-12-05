@@ -203,9 +203,19 @@ const LiveSensorDataScreen = () => {
   const deployApp = useBleCommandStore(s => s.deployApp);
   const stopApp = useBleCommandStore(s => s.stopApp);
   const isTogglingInference = appTransition !== null;
+  // A board that reports its state stops inference for edge learning and
+  // decides itself whether to restart it after, so inference waits for edge
+  // learning to end.
+  const inferenceHeldByLearning = useBleCommandStore(
+    s => s.boardReportsKwsState && s.edgeLearning.phase !== 'off',
+  );
+
+  const playColor = inferenceHeldByLearning
+    ? Colors.text.disabled
+    : Colors.white;
 
   const handleToggleInference = async () => {
-    if (isTogglingInference) return;
+    if (isTogglingInference || inferenceHeldByLearning) return;
     try {
       if (isInferenceRunning) {
         await stopApp(appType);
@@ -464,12 +474,12 @@ const LiveSensorDataScreen = () => {
             buttonColor={isInferenceRunning ? Colors.error : undefined}
             onPress={handleToggleInference}
             loading={isTogglingInference}
-            disabled={isTogglingInference}
+            disabled={isTogglingInference || inferenceHeldByLearning}
             icon={() =>
               isInferenceRunning ? (
                 <Square fill={Colors.white} size={16} color={Colors.white} />
               ) : (
-                <Play fill={Colors.white} size={16} color={Colors.white} />
+                <Play fill={playColor} size={16} color={playColor} />
               )
             }
             style={{ marginTop: 12 }}

@@ -16,12 +16,15 @@ import React from 'react';
 import { Alert } from 'react-native';
 import { Button, Provider as PaperProvider, Switch } from 'react-native-paper';
 import ReactTestRenderer from 'react-test-renderer';
+import { BleData } from '../src/types/bleData';
 
 /** Settles the pending edge command the way the test decides. */
 let mockSettleCommand: {
   resolve: () => void;
   reject: (error: Error) => void;
 } | null = null;
+
+let notify: (data: BleData) => void = () => {};
 
 const mockSendEdgeCommand = jest.fn(
   (_deviceId: string, _command: number) =>
@@ -51,7 +54,13 @@ jest.mock('../src/services/ble/bleManager', () => ({
     sendCommand: jest.fn(async () => {}),
     sendEdgeCommand: (deviceId: string, command: number) =>
       mockSendEdgeCommand(deviceId, command),
-    subscribeToNotifications: jest.fn(() => ({ remove: jest.fn() })),
+    subscribeToNotifications: (
+      _deviceId: string,
+      onData: (data: BleData) => void,
+    ) => {
+      notify = onData;
+      return { remove: jest.fn() };
+    },
     removeSubscription: jest.fn(),
     subscribeToEdgeLearningAck: jest.fn(() => ({ remove: jest.fn() })),
     getAckEdgeMode: jest.fn(() => 0xa7),
@@ -59,13 +68,17 @@ jest.mock('../src/services/ble/bleManager', () => ({
   },
 }));
 
+// Keep the parser's per-frame debug logging out of the transcript.
+(global as unknown as { __DEV__: boolean }).__DEV__ = false;
+
 // Required rather than imported so the mocks above are in place before the
 // screen and stores are loaded.
 const LiveSensorDataScreen =
   require('../src/app/screens/LiveSensorDataScreen').default;
 const { useBleCommandStore } = require('../src/app/store/useBleCommandStore');
 const { useBleStore } = require('../src/app/store/useBleStore');
-const { EdgeCommand } = require('../src/types/edgeLearning');
+const { parseBleMessage } = require('../src/services/ble/bleParser');
+const { EDGE_LEARNING_OFF, EdgeCommand } = require('../src/types/edgeLearning');
 
 const BOARD = {
   id: 'AA:BB:CC:DD:EE:01',
@@ -170,6 +183,7 @@ beforeEach(() => {
     confidence: 0,
     receivedAt: null,
     appTransition: null,
+    edgeLearning: EDGE_LEARNING_OFF,
   });
 });
 
@@ -280,6 +294,86 @@ describe('the Start Learning button', () => {
       false,
     );
     expect(edgeSwitch(renderer).props.value).toBe(true);
+    await unmount(renderer);
+  });
+});
+
+describe('the inference button around edge learning', () => {
+  /**
+   * Let the board report its state, as firmware with state reports does
+   * after every change, here with no classes since none are on screen.
+   *
+   * @param inference - 1 while inference runs.
+   * @param edge - 0 off, 1 choosing a class.
+   */
+  const boardReports = async (inference: 0 | 1, edge: 0 | 1) => {
+    const data = `15:${inference},${edge},0,0,\r`;
+    await ReactTestRenderer.act(async () => {
+      notify(parseBleMessage(`0,0,${data.length},${data}`));
+    });
+  };
+
+  /** Turn edge learning on or off and let the board take the command. */
+  const toggleEdgeLearning = async (
+    renderer: ReactTestRenderer.ReactTestRenderer,
+  ) => {
+    await flipSwitch(renderer);
+    await boardAcknowledges();
+  };
+
+  const inferenceButton = (renderer: ReactTestRenderer.ReactTestRenderer) =>
+    buttonLabelled(renderer, 'Inference')!;
+
+  beforeEach(() => {
+    useBleCommandStore.setState({ connectedDevice: BOARD });
+    useBleCommandStore.getState().startNotifications(BOARD.id);
+  });
+
+  afterEach(() => {
+    useBleCommandStore.getState().stopNotifications();
+    useBleCommandStore.setState({
+      connectedDevice: null,
+      boardReportsKwsState: false,
+    });
+  });
+
+  it('shows inference stopped while learning and running again after', async () => {
+    const renderer = await mountDashboard();
+    await boardReports(1, 0);
+    expect(textOf({ root: inferenceButton(renderer) } as never)).toContain(
+      'Stop Inference',
+    );
+
+    await toggleEdgeLearning(renderer);
+    await boardReports(0, 1);
+
+    expect(buttonLabelled(renderer, 'Stop Inference')).toBeUndefined();
+    expect(buttonLabelled(renderer, 'Start Inference')!.props.disabled).toBe(
+      true,
+    );
+
+    await toggleEdgeLearning(renderer);
+    await boardReports(1, 0);
+
+    expect(buttonLabelled(renderer, 'Stop Inference')!.props.disabled).toBe(
+      false,
+    );
+    await unmount(renderer);
+  });
+
+  it('leaves inference stopped after learning when it was stopped before', async () => {
+    const renderer = await mountDashboard();
+    await boardReports(0, 0);
+
+    await toggleEdgeLearning(renderer);
+    await boardReports(0, 1);
+    await toggleEdgeLearning(renderer);
+    await boardReports(0, 0);
+
+    expect(buttonLabelled(renderer, 'Start Inference')!.props.disabled).toBe(
+      false,
+    );
+    expect(edgeSwitch(renderer).props.value).toBe(false);
     await unmount(renderer);
   });
 });

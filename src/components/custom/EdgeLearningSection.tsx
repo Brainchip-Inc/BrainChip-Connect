@@ -38,14 +38,25 @@ const EdgeLearningControls = ({ appType, title }: EdgeLearningSectionProps) => {
   );
   const {
     boardName,
-    learningOn,
+    edgeLearning,
     pendingCommand,
     toggle,
     startLearning,
     nextClass,
     deleteClass,
   } = useEdgeLearning();
+
+  const learningOn = edgeLearning.phase !== 'off';
   const waitingForBoard = pendingCommand !== null;
+
+  const note = () => {
+    if (!supportsEdgeLearning) {
+      return `${title} supports edge learning. To use it, upload the edge learning model from Model Update.`;
+    }
+    if (waitingForBoard) return `Waiting for ${boardName} to confirm…`;
+    if (learningOn) return 'Inference is paused while Edge Learning is on.';
+    return `Teach ${boardName} keywords of your own. Inference pauses while Edge Learning is on.`;
+  };
 
   return (
     <>
@@ -67,15 +78,7 @@ const EdgeLearningControls = ({ appType, title }: EdgeLearningSectionProps) => {
           />
         </View>
       </View>
-      {!supportsEdgeLearning && (
-        <Text style={styles.note}>
-          {title} supports edge learning. To use it, upload the edge learning
-          model from Model Update.
-        </Text>
-      )}
-      {waitingForBoard && (
-        <Text style={styles.note}>Waiting for {boardName} to confirm…</Text>
-      )}
+      <Text style={styles.note}>{note()}</Text>
       {learningOn && (
         <View style={styles.buttons}>
           <Button
