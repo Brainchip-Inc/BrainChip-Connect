@@ -38,6 +38,8 @@ sidebar:
 | **This package is missing one of the three files a model is made of** | The `.zip` lacks `info.yaml` or one of the two `.bin` files. | Use a complete package. |
 | **The board refused this model: it is not one this board can take** | The board rejected the package before the data was sent, for example an AkidaTag package sent to a BrainBoard1500. | Use the package built for this board. |
 | **Model delivered, but not running** | The board stored the model but could not run it. | Restart the board, then try a different package. |
+| **Disconnected while installing** | The board stored the model, then dropped the link or restarted while installing it. | Reconnect and send the package again. |
+| **The board disconnected or restarted partway through the transfer** | The link dropped while the model was being sent. | Reconnect and send the package again. |
 | **The board stopped answering partway through the transfer** | The link stalled. | Move closer and send the package again. |
 
 ## What the AkidaTag LEDs mean

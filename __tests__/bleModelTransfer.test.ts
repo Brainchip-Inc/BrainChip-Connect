@@ -150,8 +150,16 @@ const hex = (v: number) =>
 const blocksIn = (length: number, blockSize: number) =>
   Math.ceil(length / blockSize);
 
-/** How the board should treat a transfer it has taken in full. */
-type BoardBehaviour = 'accept' | 'corrupt-the-data' | 'refuse-to-program';
+/**
+ * How the board should treat a transfer it has taken in full. A board that
+ * hangs while installing never reports the install, as one the watchdog then
+ * restarts does not.
+ */
+type BoardBehaviour =
+  | 'accept'
+  | 'corrupt-the-data'
+  | 'refuse-to-program'
+  | 'hang-on-install';
 
 /**
  * Stand-in for the board's file transfer service.
@@ -468,6 +476,11 @@ class SimulatedBoard {
     this.say(`DATA CRC OK ${hex(computed)}, record stored`);
     this.notify(RESULT_DONE);
 
+    if (this.behaviour === 'hang-on-install') {
+      this.say('Installing, and never coming back from it');
+      return;
+    }
+
     // Programming the Akida chip is a separate step that takes its own time
     // and reports its own result.
     setTimeout(() => {
@@ -482,6 +495,26 @@ class SimulatedBoard {
 
 const mockBoard = new SimulatedBoard();
 
+/**
+ * The Bluetooth link to the board. Dropping it tells every disconnection
+ * listener and fails every write after it, as the stack does, until the app
+ * connects again.
+ */
+const mockLink = {
+  down: false,
+  listeners: new Set<() => void>(),
+  drop() {
+    this.down = true;
+    this.listeners.forEach(listener => listener());
+  },
+  write(char: string, value: string) {
+    if (this.down) {
+      throw new Error('Device AA:BB:CC:DD:EE:FF was disconnected');
+    }
+    mockBoard.write(char, Buffer.from(value, 'base64'));
+  },
+};
+
 jest.mock('react-native-ble-plx', () => {
   const device = {
     id: 'AA:BB:CC:DD:EE:FF',
@@ -493,9 +526,16 @@ jest.mock('react-native-ble-plx', () => {
   return {
     State: { PoweredOn: 'PoweredOn' },
     BleManager: jest.fn().mockImplementation(() => ({
-      connectToDevice: jest.fn(async () => device),
+      connectToDevice: jest.fn(async () => {
+        mockLink.down = false;
+        return device;
+      }),
       requestMTUForDevice: jest.fn(async () => ({ mtu: 247 })),
-      onDeviceDisconnected: jest.fn(() => ({ remove: jest.fn() })),
+      onDeviceDisconnected: jest.fn((_id: string, listener: () => void) => {
+        const forward = () => listener();
+        mockLink.listeners.add(forward);
+        return { remove: () => mockLink.listeners.delete(forward) };
+      }),
       monitorCharacteristicForDevice: jest.fn(
         (
           _id: string,
@@ -515,14 +555,12 @@ jest.mock('react-native-ble-plx', () => {
         },
       ),
       writeCharacteristicWithResponseForDevice: jest.fn(
-        async (_id: string, _svc: string, char: string, value: string) => {
-          mockBoard.write(char, Buffer.from(value, 'base64'));
-        },
+        async (_id: string, _svc: string, char: string, value: string) =>
+          mockLink.write(char, value),
       ),
       writeCharacteristicWithoutResponseForDevice: jest.fn(
-        async (_id: string, _svc: string, char: string, value: string) => {
-          mockBoard.write(char, Buffer.from(value, 'base64'));
-        },
+        async (_id: string, _svc: string, char: string, value: string) =>
+          mockLink.write(char, value),
       ),
     })),
   };
@@ -533,6 +571,7 @@ jest.mock('react-native-ble-plx', () => {
 
 const BleService = require('../src/services/ble/bleManager').default;
 const {
+  LINK_DROPPED,
   ModelUpdateError,
 } = require('../src/services/ble/modelTransferProtocol');
 
@@ -742,5 +781,86 @@ describe('an update the user stops', () => {
     expect(mockBoard.statuses).toContain(RESULT_ABORTED);
     expect(mockBoard.armed).toBe(false);
     expect(mockBoard.dataBytes).toHaveLength(0);
+  });
+});
+
+describe('an install the board drops the link during', () => {
+  // Well under the 60 s the app gives an install, so waiting that out fails.
+  const PROMPTLY_MS = 10000;
+  let outcome: string;
+  let retryOutcome: string;
+
+  beforeAll(async () => {
+    mockBoard.reset();
+    mockBoard.behaviour = 'hang-on-install';
+
+    await BleService.connectDevice(DEVICE_ID);
+    let installing!: () => void;
+    const installStarted = new Promise<void>(resolve => {
+      installing = resolve;
+    });
+    const update = BleService.sendModelZip(DEVICE_ID, ZIP_PATH, {
+      onInstalling: () => installing(),
+    });
+    await installStarted;
+    // The board hangs installing until its watchdog restarts it, which takes
+    // the link down with it.
+    mockLink.drop();
+    outcome = await update;
+
+    // The user reconnects and sends the package again.
+    mockBoard.reset();
+    mockBoard.behaviour = 'accept';
+    await BleService.connectDevice(DEVICE_ID);
+    retryOutcome = await BleService.sendModelZip(DEVICE_ID, ZIP_PATH);
+  }, PROMPTLY_MS);
+
+  it('ends the update at once, saying the board went before answering', () => {
+    expect(outcome).toBe('disconnected');
+  });
+
+  it('lets the next update run on the next connection', () => {
+    expect(retryOutcome).toBe('installed');
+  });
+});
+
+describe('a transfer the board drops the link during', () => {
+  const PROMPTLY_MS = 10000;
+  let failure: unknown;
+  let retryOutcome: string;
+
+  beforeAll(async () => {
+    mockBoard.reset();
+    mockBoard.behaviour = 'accept';
+
+    await BleService.connectDevice(DEVICE_ID);
+    try {
+      await BleService.sendModelZip(DEVICE_ID, ZIP_PATH, {
+        onProgress: (percent: number) => {
+          if (percent > 30 && !mockLink.down) mockLink.drop();
+        },
+      });
+    } catch (error: unknown) {
+      failure = error;
+    }
+
+    mockBoard.reset();
+    await BleService.connectDevice(DEVICE_ID);
+    retryOutcome = await BleService.sendModelZip(DEVICE_ID, ZIP_PATH);
+  }, PROMPTLY_MS);
+
+  it('says the link dropped rather than what the stack made of it', () => {
+    expect(failure).toBeInstanceOf(ModelUpdateError);
+    expect((failure as Error).message).toBe(LINK_DROPPED);
+  });
+
+  it('says the board is left with no model to run', () => {
+    expect((failure as { boardHasNoModel: boolean }).boardHasNoModel).toBe(
+      true,
+    );
+  });
+
+  it('lets the next update run on the next connection', () => {
+    expect(retryOutcome).toBe('installed');
   });
 });

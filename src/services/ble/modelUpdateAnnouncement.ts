@@ -36,6 +36,17 @@ export const describeModelUpdateEnding = (
     };
   }
 
+  if (ending.status === 'disconnected') {
+    return {
+      title: 'Disconnected while installing',
+      message:
+        `The whole model reached your ${deviceName} and the board stored it, ` +
+        'but it disconnected or restarted while installing it, so there is ' +
+        'no telling whether the model runs. Reconnect and try again.',
+      mark: null,
+    };
+  }
+
   if (ending.status === 'installed') {
     return {
       title: 'Model installed',

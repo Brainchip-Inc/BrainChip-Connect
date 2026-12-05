@@ -143,8 +143,9 @@ and any page added there is published by the next run.
   learning lives in `EdgeLearningSection` and `useEdgeLearning`.
 - Model transfers use `modelTransferProtocol.ts` and `useModelUpdate`.
   Use the sizes reported by the board instead of duplicating firmware limits.
-  `DONE` means stored and verified; `READY` means the model can run. Firmware
-  updates use `useFirmwareUpdate` and the services under `src/services/firmware/`.
+  `DONE` means stored and verified; `READY` means the model can run; a link
+  that drops ends the update at once. Firmware updates use `useFirmwareUpdate`
+  and the services under `src/services/firmware/`.
 
 Keep wire formats aligned with the board firmware and pin changes with byte-level
 fixtures. `bleModelTransfer.test.ts` exercises transfers against a fake board;

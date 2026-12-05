@@ -144,7 +144,9 @@ Three things about it are deliberate:
   the file stored and verified; `READY`, seconds later, is the model
   programmed into the Akida chip and proven to infer. Only `READY` is an
   update that worked, and `ERR_PROGRAM` is a stored model this board will not
-  run. `ModelUpdateOutcome` keeps the three apart and
+  run. A board that drops the link instead, or restarts, never answers, so
+  the update ends as soon as the link goes rather than waiting out its
+  timeouts. `ModelUpdateOutcome` keeps these apart and
   `describeModelUpdateEnding` is the only place they are put into words.
 - **The metadata characteristics and the CRC header move together.** When
   the board's model description gains a field, the app must both extend the
