@@ -81,6 +81,7 @@ the data `170`. `bleParser.ts` turns all of this into typed responses.
 | 9, stream start | Start Streaming, after asking Android for high connection priority | audio or camera frames follow |
 | 10, stop | Stop Application and Stop Inference | acknowledgement |
 | 11, stream stop | Stop Streaming, after asking Android for balanced connection priority | acknowledgement |
+| 15, keyword spotting state | `GET` at session start and when the keyword dashboard opens; `LABEL:<index>:<label>` from the label dialog | a state report; for a label, `LABEL:<index>:OK` or `LABEL:<index>:ERR:<reason>` and then a state report |
 
 A detection is a message with the start opcode whose data is not an
 acknowledgement: `8:<label>,<confidence>`. Binary frames start with the byte
@@ -166,16 +167,37 @@ The four command codes in `src/types/edgeLearning.ts` are single bytes
 written with response to characteristic
 `f000bb10-0111-9000-c000-000000000000` on service `f000bb11-…`. They are not
 instructions: the AkidaTag firmware feeds each one into the same state
-machine as a press of a button, so code 0 toggles between inference and
-class selection and codes 1 to 3 mean nothing outside class selection. The
-app cannot read that state back, so the only proof the board took a command
-is the write response, bounded by `EDGE_COMMAND_TIMEOUT_MS`, and the board
+machine as a press of a button. Code 0 turns edge learning on or off, and the
+board stops inference for it and restarts it afterwards only if it was
+running before. Codes 1 and 3 start learning the selected class and move to
+the next one, and either ends a learning session early. Code 2 resets every
+class and label at once, since the AKD1500's learning memory is one block.
+A command that does not apply is ignored, so the write response, bounded by
+`EDGE_COMMAND_TIMEOUT_MS`, only means the board received it. The board
 notifies `0xA6` on `f000bb12-…` when learning starts and `0xA7` when it
-completes. `__tests__/edgeCommandTimeout.test.ts` and
-`__tests__/edgeLearningControls.test.tsx` pin the controls to that. The
-switch is live only when the application details say the model learns on the
-chip, which `__tests__/edgeLearningSupport.test.tsx` pins; firmware that
-predates that field reads as a model that does not.
+completes.
+
+What happened is in the state report, opcode 15, which the board sends when
+asked and whenever anything in it changes. Its joined data is
+`<inference>,<edge>,<selected>,<count>,` and then `<index>,<learned>,<label>,`
+for each class: inference is 1 while it runs, edge is 0 off, 1 choosing a
+class and 2 learning it, and count is 0 for a model that cannot learn.
+`kwsState.ts` parses it, and the session mirrors it: once a board has sent
+one, its reports alone say whether inference runs, the Start and Stop
+Inference button waits while edge learning is on, and the dashboard lists the
+classes with their labels. A label is up to 16 letters, digits, spaces, `-`
+and `_`, without a space at either end, checked before it is sent; a
+detection of a learned class arrives with its label. Firmware without the
+report never sends one, and the app then follows the commands the board
+acknowledged, as before.
+
+`__tests__/kwsStateReport.test.ts` pins the report and label frames,
+`__tests__/edgeLearningControls.test.tsx` the controls and the inference
+button, and `__tests__/edgeLearningClasses.test.tsx` the class list, the
+label dialog and the reset. The switch is live only when the application
+details say the model learns on the chip, which
+`__tests__/edgeLearningSupport.test.tsx` pins; firmware that predates that
+field reads as a model that does not.
 
 ## Two things that bite
 

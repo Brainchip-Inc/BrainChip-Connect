@@ -79,23 +79,39 @@ With that model loaded, the Keyword Spotting card says **On-Chip learning
 supported**. With any other model the switch is greyed out, and the line under
 it says to load the edge learning model.
 
-The switch and buttons step through the board's learning modes:
+Under the switch, the **Classes** card lists the classes the model can
+learn, three for this model. Each shows its label, which is the board's
+`cls_12`, `cls_13` or `cls_14` until you give it one, and whether it is
+**Learned** or **Empty**.
 
-1. Switch **Edge Learning** on. The board pauses keyword detection and enters
-   class selection.
-2. **Next Class** cycles through the three learnable classes, which the board
-   reports as `cls_12`, `cls_13` and `cls_14`.
+1. Switch **Edge Learning** on. The board pauses keyword detection, **Start
+   Inference** waits, and the card marks the selected class.
+2. **Next Class** moves the selection through the classes.
 3. **Start Learning**. After a second the board's red LED comes on: say the
    new keyword. Repeat until the board has heard it five times, the LED
-   coming on for each. After the fifth the board saves the class, the app
-   shows **Completed**, and the board is back in class selection. Switch
-   **Edge Learning** off to resume detection.
-4. **Delete Class** returns all learned classes to the base model. Restart
-   the board afterwards.
+   coming on for each. Meanwhile the class shows **Learning now**, and
+   **Stop Learning** ends early, keeping what the board has learned. After
+   the fifth the board saves the class, the app shows **Completed**, the
+   class shows **Learned**, and the board is back in class selection.
+4. Switch **Edge Learning** off. The board resumes detection if it was
+   running when Edge Learning was switched on; otherwise detection stays
+   stopped until you tap **Start Inference**.
+
+Tap the pencil on a class to label it, with up to 16 letters, digits,
+spaces, `-` or `_`. Detections of the class then show the label, and leaving
+it empty puts the default name back. Labels can be changed with Edge Learning
+on or off, and the board keeps them with the learned classes across
+restarts.
+
+**Reset All Classes** asks first, then forgets every learned class and puts
+every label back to its default. The board can only reset the classes
+together.
 
 Each control changes only once the board has confirmed the command. If the
 board does not answer, the app says so and leaves the switch as it was.
-Learned keywords survive a restart and a firmware update.
+Learned keywords survive a restart and a firmware update. With AkidaTag
+firmware that does not report its edge learning state, the Classes card does
+not appear and the buttons work as they did before.
 
 ## Nicla Vision with BrainBoard1500
 
