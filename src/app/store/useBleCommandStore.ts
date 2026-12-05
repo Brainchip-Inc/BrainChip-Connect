@@ -27,11 +27,12 @@ import {
 // history at 16.67 fps × 64 samples/frame.
 const MIC_BUFFER_SIZE = 2048;
 
-const appTypeMapping: Record<string, AppType> = {
+const appTypeMapping: Record<string, AppType | undefined> = {
   keyword: 'keyword',
   anomaly: 'anomaly',
   imu: 'imu',
   vision: 'vision',
+  fall: 'fall',
 };
 
 export const formatFromKB = (value: string): string => {
@@ -49,6 +50,43 @@ export const formatFromKB = (value: string): string => {
 
   const gb = mb / 1024;
   return `${gb.toFixed(2)} GB`;
+};
+
+/**
+ * Read one card of the board's applications reply: its name, description and
+ * model size in KB, then the application's id from firmware that sends it.
+ *
+ * Older firmware sends no id, and the card's id is then the first word of its
+ * name, keyword spotting when that word means nothing to the app.
+ *
+ * @param data - The card's data, its frames joined.
+ * @returns The card, or null when the board names an application this app
+ *   does not know.
+ */
+const readApplicationCard = (data: string): AppsList | null => {
+  const [name, description, size, reportedId] = data.split(',');
+  const id = reportedId
+    ? appTypeMapping[reportedId]
+    : appTypeMapping[name.split(' ')[0].toLowerCase()] ?? 'keyword';
+  if (!id) {
+    return null;
+  }
+  return {
+    id,
+    name,
+    description,
+    size: formatFromKB(size),
+    processor: '-',
+    modelName: '-',
+    modelVersion: '-',
+    modelSize: '-',
+    inputShape: '-',
+    noOfClasses: '-',
+    nodes: '-',
+    powerConsumption: '-',
+    keywords: [],
+    supportsEdgeLearning: false,
+  };
 };
 
 type KwsAckResolver =
@@ -440,33 +478,10 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
             case 'STREAMSTOP':
               if (__DEV__) console.log('stop ack', data.data);
               break;
-            case 'APPS':
+            case 'APPS': {
               if (__DEV__) console.log('apps', data.data);
-              const rcvdData = String(data.data);
-              const parsedData = rcvdData.split(',');
-
-              const appKeyword = parsedData[0].split(' ')[0].toLowerCase();
-
-              const appType = appTypeMapping[appKeyword] || 'keyword';
-
-              const sizeInKB = formatFromKB(parsedData[2]);
-
-              const appsData: AppsList = {
-                id: appType,
-                name: parsedData[0],
-                description: parsedData[1],
-                size: sizeInKB,
-                processor: '-',
-                modelName: '-',
-                modelVersion: '-',
-                modelSize: '-',
-                inputShape: '-',
-                noOfClasses: '-',
-                nodes: '-',
-                powerConsumption: '-',
-                keywords: [],
-                supportsEdgeLearning: false,
-              };
+              const appsData = readApplicationCard(String(data.data));
+              if (!appsData) break;
 
               // Check if the app with the same id or name already exists in the appsList
               const existingAppIndex = get().appsList.findIndex(
@@ -501,13 +516,14 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
 
               (async () => {
                 try {
-                  await get().requestAppInfo(appType);
+                  await get().requestAppInfo(appsData.id);
                 } catch (e) {
                   if (__DEV__) console.warn('requestAppInfo failed', e);
                 }
               })();
 
               break;
+            }
 
             case 'CONFIG_VALUE': {
               const meta = KWS_PARAMS.find(p => p.id === data.paramId);
@@ -578,17 +594,22 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
               const rcvdInfoData = String(data.data);
               const parsedInfoData = rcvdInfoData.split(',');
 
+              // The last field names the application from firmware that
+              // sends it. Without it the reply is taken to answer the latest
+              // request, which is wrong when two requests are in flight.
+              const detailsAppId = parsedInfoData[5] || get().selectedAppId;
               const existAppIndex = get().appsList.findIndex(
-                app => app.id === get().selectedAppId,
+                app => app.id === detailsAppId,
               );
 
               if (existAppIndex !== -1) {
                 // If the app exists, check if any other key has changed
                 const existingApp = get().appsList[existAppIndex];
 
-                // Firmware APPS_INFO burst (5 frames, positional):
+                // Firmware APPS_INFO burst (6 frames, positional):
                 //   0: modelName, 1: inputShape, 2: numClasses, 3: keywords (';' delimited),
-                //   4: 1 for an edge learning model, absent from older firmware
+                //   4: 1 for an edge learning model, 5: app id; older firmware
+                //   ends the burst early
                 const keywords = (parsedInfoData[3] ?? '')
                   .split(';')
                   .map(k => k.trim())

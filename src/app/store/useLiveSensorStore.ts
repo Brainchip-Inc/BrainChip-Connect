@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { useBleCommandStore } from './useBleCommandStore';
 
-export type AppType = 'keyword' | 'anomaly' | 'imu' | 'vision';
+export type AppType = 'keyword' | 'anomaly' | 'imu' | 'vision' | 'fall';
 
 interface SensorState {
   isStreaming: boolean;
