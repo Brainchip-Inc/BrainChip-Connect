@@ -14,11 +14,7 @@
 
 import React from 'react';
 import { Alert } from 'react-native';
-import {
-  Button,
-  Provider as PaperProvider,
-  Switch,
-} from 'react-native-paper';
+import { Button, Provider as PaperProvider, Switch } from 'react-native-paper';
 import ReactTestRenderer from 'react-test-renderer';
 
 /** Settles the pending edge command the way the test decides. */
@@ -86,17 +82,18 @@ const NO_ANSWER = 'It did not acknowledge the command within 5 seconds.';
  *
  * @returns The mounted tree.
  */
-const mountDashboard = async (): Promise<ReactTestRenderer.ReactTestRenderer> => {
-  let renderer!: ReactTestRenderer.ReactTestRenderer;
-  await ReactTestRenderer.act(() => {
-    renderer = ReactTestRenderer.create(
-      <PaperProvider>
-        <LiveSensorDataScreen />
-      </PaperProvider>,
-    );
-  });
-  return renderer;
-};
+const mountDashboard =
+  async (): Promise<ReactTestRenderer.ReactTestRenderer> => {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <PaperProvider>
+          <LiveSensorDataScreen />
+        </PaperProvider>,
+      );
+    });
+    return renderer;
+  };
 
 /**
  * Every string a rendered tree puts on screen, run together.
