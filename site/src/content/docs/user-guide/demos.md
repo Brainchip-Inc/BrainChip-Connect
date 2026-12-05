@@ -32,13 +32,13 @@ From top to bottom:
   it hears one and nothing in between, so the banner is the latest report,
   and the time under it says how old that report is.
 - **Microphone** draws what the board hears, while streaming.
-- **Edge Learning** teaches the board new keywords. See below.
 - **Stop Inference** and **Start Inference** stop and start the detector on
   the board. Stopping here also marks the application inactive on the Home
   tab. A stopped detector stays stopped, even after you disconnect, until it
   is started again or the board is restarted.
 - **Start Streaming** and **Stop Streaming** turn the microphone waveform on
   and off. Keywords are reported whether or not you are streaming.
+- **Edge Learning** teaches the board new keywords. See below.
 - **App Controls** are the detector's tuning parameters, read from the board
   when the dashboard opens.
 

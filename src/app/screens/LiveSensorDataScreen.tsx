@@ -467,8 +467,6 @@ const LiveSensorDataScreen = () => {
           {/* Sensor charts */}
           {renderSensors()}
 
-          <EdgeLearningSection appType={appType} title={title} />
-
           <Button
             mode="contained"
             buttonColor={isInferenceRunning ? Colors.error : undefined}
@@ -503,6 +501,8 @@ const LiveSensorDataScreen = () => {
           >
             {isStreaming ? 'Stop Streaming' : 'Start Streaming'}
           </Button>
+
+          <EdgeLearningSection appType={appType} title={title} />
 
           <AppControlsSection appType={appType} />
         </View>

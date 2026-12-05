@@ -290,14 +290,19 @@ describe('the Edge Learning section on the keyword dashboard', () => {
     await unmount(renderer);
   });
 
-  it('sits below the Microphone section', async () => {
+  it('sits below the Microphone, inference and streaming controls', async () => {
     const renderer = await mount(LiveSensorDataScreen);
 
     const shown = textOf(renderer);
-    expect(shown.indexOf('Microphone')).toBeGreaterThan(-1);
-    expect(shown.indexOf('Edge Learning')).toBeGreaterThan(
-      shown.indexOf('Microphone'),
-    );
+    const positions = [
+      'Microphone',
+      'Stop Inference',
+      'Start Streaming',
+      'Edge Learning',
+      'App Controls',
+    ].map(text => shown.indexOf(text));
+    expect(positions).not.toContain(-1);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
     await unmount(renderer);
   });
 
