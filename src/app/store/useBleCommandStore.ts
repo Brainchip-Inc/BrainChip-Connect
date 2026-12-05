@@ -10,6 +10,7 @@ import { AppsList, WavePayload } from '../../services/ble/bleParser';
 import { PreviewAssembler } from '../../services/ble/cameraPreview';
 import { grayscalePngDataUri } from '../../services/image/grayscalePng';
 import { CameraPreviewFrame } from '../../types/cameraPreview';
+import { EDGE_LEARNING_OFF, EdgeLearningState } from '../../types/edgeLearning';
 import { AppType } from './useLiveSensorStore';
 import { BatteryState, getBatteryLabel } from '../../types/batteryStateEnum';
 import {
@@ -135,6 +136,13 @@ interface BleCommandState {
   // since streaming last started.
   cameraPreview: CameraPreviewFrame | null;
 
+  // Whether the board has sent a state report this session. Once it has, its
+  // reports alone say whether inference runs and where edge learning is;
+  // until then, as on firmware without them, the app follows its own
+  // acknowledged commands.
+  boardReportsKwsState: boolean;
+  edgeLearning: EdgeLearningState;
+
   // 🔹 Session lifecycle
   startDeviceSession: (device: BLEDevice) => Promise<void>;
   endDeviceSession: () => void;
@@ -173,6 +181,9 @@ interface BleCommandState {
     failed: Array<{ id: KwsParamId; reason: string }>;
   }>;
   resetKwsConfig: () => Promise<void>;
+
+  // 🔹 Keyword spotting state
+  requestKwsState: () => Promise<void>;
 }
 
 export const useBleCommandStore = create<BleCommandState>((set, get) => ({
@@ -212,6 +223,9 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
 
   cameraPreview: null,
 
+  boardReportsKwsState: false,
+  edgeLearning: EDGE_LEARNING_OFF,
+
   // ✅ DEVICE SESSION START
   startDeviceSession: async (device: BLEDevice) => {
     // Firmware auto-starts the audio pipeline at boot — default to running
@@ -228,6 +242,8 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
 
     // Automatically request battery on connect
     await get().requestBattery();
+
+    await get().requestKwsState();
   },
 
   // ✅ DEVICE SESSION END
@@ -258,6 +274,8 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       deployAckResolver: null,
       appTransition: null,
       cameraPreview: null,
+      boardReportsKwsState: false,
+      edgeLearning: EDGE_LEARNING_OFF,
     });
     previewAssembler.reset();
   },
@@ -338,7 +356,9 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
                   set({ deployAckResolver: null });
                 }
               }
-              set({ isInferenceRunning: true });
+              if (!get().boardReportsKwsState) {
+                set({ isInferenceRunning: true });
+              }
               break;
             }
 
@@ -350,7 +370,9 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
                   set({ deployAckResolver: null });
                 }
               }
-              set({ isInferenceRunning: false });
+              if (!get().boardReportsKwsState) {
+                set({ isInferenceRunning: false });
+              }
               break;
             }
 
@@ -576,6 +598,14 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
 
               break;
 
+            case 'KWS_STATE':
+              set({
+                boardReportsKwsState: true,
+                isInferenceRunning: data.data.inferenceRunning,
+                edgeLearning: data.data.edgeLearning,
+              });
+              break;
+
             default:
               break;
           }
@@ -685,8 +715,10 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
         latestDetection: 'Waiting...',
         confidence: 0,
         receivedAt: null,
-        isInferenceRunning: true,
       });
+      if (!get().boardReportsKwsState) {
+        set({ isInferenceRunning: true });
+      }
     } finally {
       if (timer) clearTimeout(timer);
       if (thisResolver && get().deployAckResolver === thisResolver) {
@@ -929,6 +961,21 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       if (resolver && resolver.kind === 'reset') {
         set({ kwsConfigAckResolver: null });
       }
+    }
+  },
+
+  /**
+   * Ask the board for a state report. Firmware without them stays silent,
+   * which leaves the app following its own acknowledged commands.
+   */
+  requestKwsState: async () => {
+    const deviceId = get().connectedDevice?.id;
+    if (!deviceId) return;
+
+    try {
+      await BleService.sendCommand(deviceId, `${BleCommand.KWS_STATE}:GET`);
+    } catch {
+      if (__DEV__) console.warn('State report request failed');
     }
   },
 }));

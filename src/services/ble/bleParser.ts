@@ -8,6 +8,7 @@ import {
   PreviewChunk,
   parsePreviewChunk,
 } from './cameraPreview';
+import { KwsStateReport, parseKwsStateReport } from './kwsState';
 
 export interface DeviceInfo {
   vendor: string;
@@ -70,7 +71,8 @@ export type ParsedResponse =
       ok: false;
       reason: ConfigSetReason;
     }
-  | { type: 'CONFIG_RESET_ACK' };
+  | { type: 'CONFIG_RESET_ACK' }
+  | { type: 'KWS_STATE'; data: KwsStateReport };
 
 // Binary mic-stream frame (first byte 0x42 'B', cmd 0x0C CMD_STREAM_WAVE).
 // Envelope mode: 134 bytes, n_samples=64 (32 min/max pairs).
@@ -271,6 +273,13 @@ const buildResponse = (cmd: BleCommand, data: string): ParsedResponse => {
         };
       }
       return { type: 'CONFIG_VALUE', paramId, rawValue: mid ?? '' };
+    }
+
+    case BleCommand.KWS_STATE: {
+      const report = parseKwsStateReport(data);
+      return report
+        ? { type: 'KWS_STATE', data: report }
+        : { type: 'RAW', cmd, data };
     }
 
     default:

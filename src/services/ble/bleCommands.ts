@@ -13,6 +13,7 @@ export enum BleCommand {
   STREAMSTART, //9
   DEPLOYSTOP, // 10
   STREAMSTOP, //11
+  KWS_STATE = 15,
 }
 
 export const BleCommandMap: Record<BleCommand, string> = {
@@ -28,4 +29,5 @@ export const BleCommandMap: Record<BleCommand, string> = {
   [BleCommand.STREAMSTART]: 'CMD%STREAMSTART',
   [BleCommand.DEPLOYSTOP]: 'CMD%DEPLOYSTOP',
   [BleCommand.STREAMSTOP]: 'CMD%STREAMSTOP',
+  [BleCommand.KWS_STATE]: 'CMD%KWSSTATE',
 };
