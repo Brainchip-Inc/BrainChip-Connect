@@ -134,19 +134,13 @@ and any page added there is published by the next run.
   `bleParser.ts` decodes text responses and binary frames into `ParsedResponse`.
   `useBleCommandStore.ts` handles those responses and updates shared state.
 - Start and stop controls use `deployApp`, `stopApp` and `appTransition`, waiting
-  for the board's acknowledgement before reporting success. Disconnect paths
-  use `BleConnectionHelper.returnToDeviceList` to reset navigation.
-- Keyword spotting boards report inference and edge learning state with
-  command 15, read by `kwsState.ts`. Once a board has sent a report, its
-  reports alone set `isInferenceRunning` and `edgeLearning`, and
-  `selectRunningApp` follows them for the keyword application card; firmware
-  without the report keeps the acknowledgement-driven behavior. The dashboard's edge
-  learning lives in `EdgeLearningSection` and `useEdgeLearning`.
+  for the board's acknowledgement before reporting success, and for keyword
+  spotting on a board that sends state reports, for its report too. Disconnect
+  paths use `BleConnectionHelper.returnToDeviceList` to reset navigation.
 - Model transfers use `modelTransferProtocol.ts` and `useModelUpdate`.
   Use the sizes reported by the board instead of duplicating firmware limits.
-  `DONE` means stored and verified; `READY` means the model can run; a link
-  that drops ends the update at once. Firmware updates use `useFirmwareUpdate`
-  and the services under `src/services/firmware/`.
+  `DONE` means stored and verified; `READY` means the model can run. Firmware
+  updates use `useFirmwareUpdate` and the services under `src/services/firmware/`.
 
 Keep wire formats aligned with the board firmware and pin changes with byte-level
 fixtures. `bleModelTransfer.test.ts` exercises transfers against a fake board;
