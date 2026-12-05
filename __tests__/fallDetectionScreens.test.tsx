@@ -215,7 +215,7 @@ describe('the Fall Detection card', () => {
     await ReactTestRenderer.act(() => moreInformation[1].props.onPress());
 
     const shown = textOf(renderer);
-    expect(shown).toContain('Labels : No fall Fall');
+    expect(shown).toContain('Labels: No fall Fall');
     await unmount(renderer);
   });
 });

@@ -355,16 +355,18 @@ const DeviceApplicationsScreen: React.FC = () => {
                     ✱
                   </Text>
                   <View style={styles.classLabelLine}>
+                    {/* Android can measure a short heading here a few
+                        pixels short and wrap it onto an empty second line. */}
                     <Text
+                      numberOfLines={1}
                       style={[
                         styles.infoText,
                         styles.classLabelText,
+                        styles.label,
                         { color: theme.colors.onSurface },
                       ]}
                     >
-                      <Text style={styles.label}>
-                        {classLabelField.heading}:
-                      </Text>
+                      {`${classLabelField.heading}:`}
                     </Text>
                     {app.keywords?.length ? (
                       app.keywords.map(kw => (
