@@ -38,9 +38,8 @@ identify a board: the address the phone sees rotates every fifteen minutes.
 
 ## The connection and the session
 
-Connecting asks for high connection priority, an 11.25 to 15 ms interval on
-Android, then requests an MTU of 247, discovers all services and registers
-the disconnect handler. Then one device session is started, in one place:
+Connecting requests an MTU of 247, discovers all services and registers the
+disconnect handler. Then one device session is started, in one place:
 `followConnection` in `useBleCommandStore.ts` follows the connected device
 in `useBleStore` and is subscribed once from `App.tsx`. Screens read the
 session and never start one. The session subscribes to the board's notify
@@ -79,9 +78,9 @@ the data `170`. `bleParser.ts` turns all of this into typed responses.
 | 5, application details | after each application list entry, and on More Information | model name, input shape, class count, keywords, and `1` when the model learns on the chip |
 | 7, reset | from Factory Reset | acknowledgement, then the board restarts |
 | 8, start | Run Application and Start Inference, with the application id | acknowledgement |
-| 9, stream start | Start Streaming | audio or camera frames follow |
+| 9, stream start | Start Streaming, after asking Android for high connection priority | audio or camera frames follow |
 | 10, stop | Stop Application and Stop Inference | acknowledgement |
-| 11, stream stop | Stop Streaming | acknowledgement |
+| 11, stream stop | Stop Streaming, after asking Android for balanced connection priority | acknowledgement |
 
 A detection is a message with the start opcode whose data is not an
 acknowledgement: `8:<label>,<confidence>`. Binary frames start with the byte

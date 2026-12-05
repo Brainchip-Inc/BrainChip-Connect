@@ -341,8 +341,7 @@ class BleService {
   };
 
   /**
-   * Connect to a BLE device, ask for the shortest connection interval, and
-   * discover its services/characteristics.
+   * Connect to a BLE device and discover its services/characteristics.
    *
    * @param deviceId - Device to connect to.
    * @param timeoutMs - How long to let the request hang, or undefined to wait
@@ -357,11 +356,6 @@ class BleService {
         deviceId,
         timeoutMs === undefined ? undefined : { timeout: timeoutMs },
       );
-      // The board asks for a 15 ms interval but Android need not grant it, and
-      // at Android's default of 30-50 ms a streaming board's microphone frames
-      // leave its detections little room. High asks for 11.25-15 ms; iOS has
-      // no such request and ignores it.
-      await device.requestConnectionPriority(ConnectionPriority.High);
       const updatedDevice = await device.requestMTU(this.CHUNK_SIZE);
 
       this.negotiatedMTU = updatedDevice.mtu ?? 23;
@@ -378,6 +372,30 @@ class BleService {
       const message = error instanceof Error ? error.message : 'Unknown error';
       throw new Error(`Failed to connect to device: ${message}`);
     }
+  };
+
+  /**
+   * Ask Android for the fast link a stream needs, or give the interval back
+   * once the stream ends.
+   *
+   * The board asks for a 15 ms interval while it streams and for a relaxed one,
+   * which skips idle check-ins, the rest of the time. High priority, 11.25 to
+   * 15 ms, matches it while streaming; Balanced, Android's default, drops that
+   * request so the board's relaxed one stands. Called before the stream
+   * command, so the board's own request comes last. iOS has no such request
+   * and ignores it.
+   *
+   * @param deviceId - Board that is starting or stopping a stream.
+   * @param streaming - Whether the stream is starting.
+   */
+  requestStreamingPriority = async (
+    deviceId: string,
+    streaming: boolean,
+  ): Promise<void> => {
+    await this.bleManager.requestConnectionPriorityForDevice(
+      deviceId,
+      streaming ? ConnectionPriority.High : ConnectionPriority.Balanced,
+    );
   };
 
   /**

@@ -1,11 +1,12 @@
 /**
- * Pins the connection interval the app asks for when it connects to a board.
+ * Pins the connection interval the app asks Android for, and when.
  *
- * A streaming board sends its microphone frames and its detections over the
- * same link. The app used to leave the interval to Android, whose default of
- * 30 to 50 ms leaves a streaming board little room for anything else, so the
- * connection asks for high priority, 11.25 to 15 ms, before it does anything
- * else on the link.
+ * The board asks for a relaxed link, about 30 to 50 ms with idle check-ins
+ * skipped, at connect and when a stream ends, and for a 15 ms link while it
+ * streams. The app asks Android for high priority only while streaming and for
+ * balanced, Android's default, when the stream stops; at connect it asks for
+ * nothing, so it never pulls against the board. Each request goes out before
+ * the stream command, so the board's own request is the last word.
  *
  * @format
  */
@@ -34,21 +35,66 @@ jest.mock('react-native-ble-plx', () => {
     BleManager: jest.fn().mockImplementation(() => ({
       connectToDevice: jest.fn(async () => device),
       onDeviceDisconnected: jest.fn(() => ({ remove: jest.fn() })),
+      isDeviceConnected: jest.fn(async () => true),
+      requestConnectionPriorityForDevice: jest.fn(
+        async (_deviceId: string, priority: number) => {
+          mockCalls.push(`priority ${priority}`);
+        },
+      ),
+      writeCharacteristicWithoutResponseForDevice: jest.fn(
+        async (_deviceId: string, _service: string, _char: string, value) => {
+          const frame = Buffer.from(value, 'base64').toString('utf-8');
+          mockCalls.push(`command ${frame.split(',').slice(3).join(',')}`);
+        },
+      ),
     })),
   };
 });
 
 const BleService = require('../src/services/ble/bleManager').default;
+const { useBleCommandStore } = require('../src/app/store/useBleCommandStore');
 const { ConnectionPriority } = require('react-native-ble-plx');
 
+const BOARD = {
+  id: 'AA:BB:CC:DD:EE:01',
+  name: 'AkidaTag',
+  rssi: null,
+  deviceInfo: null,
+  serviceUUIDs: null,
+};
+
+beforeEach(() => {
+  mockCalls.length = 0;
+});
+
 describe('connecting to a board', () => {
-  it('asks for high priority before anything else on the link', async () => {
-    await BleService.connectDevice('AA:BB:CC:DD:EE:01');
+  it('leaves the interval to Android and the board', async () => {
+    await BleService.connectDevice(BOARD.id);
+
+    expect(mockCalls).toEqual(['mtu 247', 'discover']);
+  });
+});
+
+describe('streaming', () => {
+  beforeEach(() => {
+    useBleCommandStore.setState({ connectedDevice: BOARD });
+  });
+
+  it('asks for high priority before the stream starts', async () => {
+    await useBleCommandStore.getState().startStreaming('keyword');
 
     expect(mockCalls).toEqual([
       `priority ${ConnectionPriority.High}`,
-      'mtu 247',
-      'discover',
+      'command 9:keyword,1\r',
+    ]);
+  });
+
+  it('gives the interval back before the stream stops', async () => {
+    await useBleCommandStore.getState().stopStreaming('keyword');
+
+    expect(mockCalls).toEqual([
+      `priority ${ConnectionPriority.Balanced}`,
+      'command 11:keyword,0\r',
     ]);
   });
 });

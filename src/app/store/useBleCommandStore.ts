@@ -752,6 +752,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       cameraPreview: null,
     });
 
+    await BleService.requestStreamingPriority(deviceId, true);
     await BleService.sendCommand(
       deviceId,
       `${BleCommand.STREAMSTART}:${appId},1`,
@@ -763,6 +764,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
     const deviceId = get().connectedDevice?.id;
     if (!deviceId) return;
 
+    await BleService.requestStreamingPriority(deviceId, false);
     await BleService.sendCommand(
       deviceId,
       `${BleCommand.STREAMSTOP}:${appId},0`,

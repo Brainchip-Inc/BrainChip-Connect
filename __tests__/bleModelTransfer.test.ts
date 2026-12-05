@@ -486,14 +486,12 @@ jest.mock('react-native-ble-plx', () => {
   const device = {
     id: 'AA:BB:CC:DD:EE:FF',
     mtu: 247,
-    requestConnectionPriority: jest.fn(async () => {}),
     requestMTU: jest.fn(async () => ({ mtu: 247 })),
     discoverAllServicesAndCharacteristics: jest.fn(async () => {}),
   };
 
   return {
     State: { PoweredOn: 'PoweredOn' },
-    ConnectionPriority: { Balanced: 0, High: 1, LowPower: 2 },
     BleManager: jest.fn().mockImplementation(() => ({
       connectToDevice: jest.fn(async () => device),
       requestMTUForDevice: jest.fn(async () => ({ mtu: 247 })),
