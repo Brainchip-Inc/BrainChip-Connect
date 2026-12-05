@@ -332,6 +332,37 @@ describe('a model update', () => {
     expect(mockSendCommand).toHaveBeenCalledWith(BOARD.id, BleCommand.APPS);
     await unmount(renderer);
   });
+
+  // The edge learning state the dashboard shows belongs to the model the board
+  // ran before, so it is asked for again however the update ended, including
+  // one that failed after the board had started replacing its model.
+  it.each([
+    ['installed', async () => 'installed'],
+    ['not running', async () => 'not-running'],
+    ['disconnected during the install', async () => 'disconnected'],
+    [
+      'failed',
+      async () => {
+        throw new Error('The board could not write the model to its storage.');
+      },
+    ],
+  ])(
+    'asks the board for its state when the update ends %s',
+    async (_ending, sendModelZip) => {
+      mockSendModelZip.mockImplementationOnce(sendModelZip);
+      const renderer = await mount(Harness);
+      await ReactTestRenderer.act(() => api.browseForModel());
+      mockSendCommand.mockClear();
+
+      await ReactTestRenderer.act(() => api.startUpdate());
+
+      expect(mockSendCommand).toHaveBeenCalledWith(
+        BOARD.id,
+        `${BleCommand.KWS_STATE}:GET`,
+      );
+      await unmount(renderer);
+    },
+  );
 });
 
 describe('an edge learning model installed on the same connection', () => {

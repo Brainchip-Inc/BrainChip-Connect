@@ -159,6 +159,10 @@ export const useModelUpdate = () => {
       };
       setStage({ kind: 'done', ending });
       return;
+    } finally {
+      // The board's state report describes the model it runs, so whatever
+      // became of the update, the dashboard follows its next report.
+      useBleCommandStore.getState().requestKwsState();
     }
 
     updateInFlight.current = false;

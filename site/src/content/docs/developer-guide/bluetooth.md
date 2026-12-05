@@ -81,7 +81,7 @@ the data `170`. `bleParser.ts` turns all of this into typed responses.
 | 9, stream start | Start Streaming, after asking Android for high connection priority | audio or camera frames follow |
 | 10, stop | Stop Application and Stop Inference | acknowledgement |
 | 11, stream stop | Stop Streaming, after asking Android for balanced connection priority | acknowledgement |
-| 15, keyword spotting state | `GET` at session start and when the keyword dashboard opens; `LABEL:<index>:<label>` from the label dialog | a state report; for a label, `LABEL:<index>:OK` or `LABEL:<index>:ERR:<reason>` and then a state report |
+| 15, keyword spotting state | `GET` at session start, when the keyword dashboard opens and after every model update; `LABEL:<index>:<label>` from the label dialog | a state report; for a label, `LABEL:<index>:OK` or `LABEL:<index>:ERR:<reason>` and then a state report |
 
 A detection is a message with the start opcode whose data is not an
 acknowledgement: `8:<label>,<confidence>`. Binary frames start with the byte
