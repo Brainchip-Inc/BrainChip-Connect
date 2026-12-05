@@ -283,7 +283,7 @@ describe('the class list', () => {
     await boardReports(1, 1);
     expect(textOf(renderer.root)).toContain('cls_13 Class 2 · Selected');
     expect(textOf(renderer.root)).toContain(
-      'Tap Start Learning to teach AkidaTag “cls_13”',
+      'Tap Start Learning to teach AkidaTag "cls_13"',
     );
 
     await boardReports(2, 1);

@@ -77,9 +77,9 @@ const EdgeLearningControls = ({ appType, title }: EdgeLearningSectionProps) => {
   const instruction = () => {
     if (!selectedClass || !learningOn) return null;
     if (learningClass) {
-      return `Say “${selectedClass.label}” each time ${boardName} asks for it. Stop Learning keeps what it has learned so far.`;
+      return `Say "${selectedClass.label}" each time ${boardName} asks for it. Stop Learning keeps what it has learned so far.`;
     }
-    return `Tap Start Learning to teach ${boardName} “${selectedClass.label}”, or Next Class to pick another.`;
+    return `Tap Start Learning to teach ${boardName} "${selectedClass.label}", or Next Class to pick another.`;
   };
 
   return (
