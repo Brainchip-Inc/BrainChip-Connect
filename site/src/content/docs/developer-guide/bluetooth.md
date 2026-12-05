@@ -185,13 +185,13 @@ asked and whenever anything in it changes. Its joined data is
 for each class: inference is 1 while it runs, edge is 0 off, 1 choosing a
 class and 2 learning it, and count is 0 for a model that cannot learn.
 `kwsState.ts` parses it, and the session mirrors it: once a board has sent
-one, its reports alone say whether inference runs, the Start and Stop
-Inference button waits while edge learning is on, and the dashboard lists the
-classes with their labels. A label is up to 16 letters, digits, spaces, `-`
-and `_`, without a space at either end, checked before it is sent; a
-detection of a learned class arrives with its label. Firmware without the
-report never sends one, and the app then follows the commands the board
-acknowledged, as before.
+one, its reports alone say whether inference runs and whether the keyword
+spotting card reads Active, the Start and Stop Inference button waits while
+edge learning is on, and the dashboard lists the classes with their labels.
+A label is up to 16 letters, digits, spaces, `-` and `_`, without a space at
+either end, checked before it is sent; a detection of a learned class arrives
+with its label. Firmware without the report never sends one, and the app then
+follows the commands the board acknowledged, as before.
 
 `__tests__/kwsStateReport.test.ts` pins the report and label frames,
 `__tests__/edgeLearningControls.test.tsx` the controls and the inference

@@ -49,6 +49,7 @@ const LiveSensorDataScreen =
   require('../src/app/screens/LiveSensorDataScreen').default;
 const { useBleCommandStore } = require('../src/app/store/useBleCommandStore');
 const { useBleStore } = require('../src/app/store/useBleStore');
+const { EDGE_LEARNING_OFF } = require('../src/types/edgeLearning');
 
 /**
  * Render an element inside the app's theme provider.
@@ -133,7 +134,14 @@ describe('the application cards while the board changes application', () => {
   });
 
   afterEach(() => {
-    useBleCommandStore.setState({ appTransition: null, appsList: [] });
+    useBleCommandStore.setState({
+      appTransition: null,
+      appsList: [],
+      activeApp: null,
+      boardReportsKwsState: false,
+      isInferenceRunning: false,
+      edgeLearning: EDGE_LEARNING_OFF,
+    });
   });
 
   /** The Run and Stop buttons, in card order. */
@@ -188,6 +196,78 @@ describe('the application cards while the board changes application', () => {
     expect(shown).toContain('Stopping…');
     expect(shown).toContain('● Stopping');
     expect(shown).not.toContain('● Active');
+    await unmount(renderer);
+  });
+
+  describe('on a board that reports its keyword spotting state', () => {
+    /**
+     * Show the cards after the user started keyword spotting and the board
+     * acknowledged it, with the board's latest report.
+     *
+     * @param report - What the report said.
+     */
+    const cardsAfterStart = async (report: {
+      isInferenceRunning: boolean;
+      phase?: 'off' | 'selecting' | 'learning';
+    }) => {
+      useBleCommandStore.setState({
+        activeApp: 'keyword',
+        boardReportsKwsState: true,
+        isInferenceRunning: report.isInferenceRunning,
+        edgeLearning: { ...EDGE_LEARNING_OFF, phase: report.phase ?? 'off' },
+      });
+      return mount(<DeviceApplicationsScreen />);
+    };
+
+    it('shows keyword spotting running once the board reports it', async () => {
+      const renderer = await cardsAfterStart({ isInferenceRunning: true });
+
+      expect(textOf(renderer)).toContain('● Active');
+      await unmount(renderer);
+    });
+
+    it('does not take the acknowledgement for a start the board did not make', async () => {
+      const renderer = await cardsAfterStart({ isInferenceRunning: false });
+
+      const shown = textOf(renderer);
+      expect(shown).not.toContain('● Active');
+      // Both cards offer a start again, keyword spotting included.
+      expect(shown.match(/Run Application/g)).toHaveLength(2);
+      await unmount(renderer);
+    });
+
+    it('shows keyword spotting running while the board learns', async () => {
+      const renderer = await cardsAfterStart({
+        isInferenceRunning: false,
+        phase: 'selecting',
+      });
+
+      expect(textOf(renderer)).toContain('● Active');
+      await unmount(renderer);
+    });
+
+    it('does not show it running before the user starts it', async () => {
+      // The board runs keyword spotting from power-up but reports keywords to
+      // the phone only after a start.
+      useBleCommandStore.setState({
+        boardReportsKwsState: true,
+        isInferenceRunning: true,
+      });
+      const renderer = await mount(<DeviceApplicationsScreen />);
+
+      expect(textOf(renderer)).not.toContain('● Active');
+      await unmount(renderer);
+    });
+  });
+
+  it('takes the acknowledgement on a board that does not report its state', async () => {
+    useBleCommandStore.setState({
+      activeApp: 'keyword',
+      isInferenceRunning: false,
+    });
+    const renderer = await mount(<DeviceApplicationsScreen />);
+
+    expect(textOf(renderer)).toContain('● Active');
     await unmount(renderer);
   });
 });

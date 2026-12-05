@@ -30,6 +30,7 @@ import { BatteryStateStrings } from '../../../types/batteryStateEnum';
 import { RouteName, ROUTES } from '../../../types/routes';
 import {
   AppTransition,
+  selectRunningApp,
   useBleCommandStore,
 } from '../../store/useBleCommandStore';
 import { useBleStore } from '../../store/useBleStore';
@@ -145,7 +146,7 @@ const DeviceApplicationsScreen: React.FC = () => {
 
   const [showDeviceInfo, setShowDeviceInfo] = useState(false);
 
-  const activeApp = useBleCommandStore(state => state.activeApp);
+  const runningApp = useBleCommandStore(selectRunningApp);
   const appList = useBleCommandStore(state => state.appsList);
 
   const shouldShowLabel =
@@ -241,7 +242,7 @@ const DeviceApplicationsScreen: React.FC = () => {
   };
 
   const renderAppCard = (app: AppsList) => {
-    const isActive = activeApp === app.id;
+    const isActive = runningApp === app.id;
     const isInfoVisible = infoAppId === app.id;
     const transition =
       appTransition?.appId === app.id ? appTransition.kind : null;

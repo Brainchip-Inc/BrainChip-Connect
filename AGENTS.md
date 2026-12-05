@@ -138,8 +138,9 @@ and any page added there is published by the next run.
   use `BleConnectionHelper.returnToDeviceList` to reset navigation.
 - Keyword spotting boards report inference and edge learning state with
   command 15, read by `kwsState.ts`. Once a board has sent a report, its
-  reports alone set `isInferenceRunning` and `edgeLearning`; firmware without
-  the report keeps the acknowledgement-driven behavior. The dashboard's edge
+  reports alone set `isInferenceRunning` and `edgeLearning`, and
+  `selectRunningApp` follows them for the keyword application card; firmware
+  without the report keeps the acknowledgement-driven behavior. The dashboard's edge
   learning lives in `EdgeLearningSection` and `useEdgeLearning`.
 - Model transfers use `modelTransferProtocol.ts` and `useModelUpdate`.
   Use the sizes reported by the board instead of duplicating firmware limits.

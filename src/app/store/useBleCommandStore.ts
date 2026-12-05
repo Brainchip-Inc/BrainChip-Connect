@@ -1044,6 +1044,30 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
 }));
 
 /**
+ * The application the board is running for the user, as the application cards
+ * show it.
+ *
+ * Only an application started on this connection counts, because the board
+ * reports detections only after a start. The start's acknowledgement only says
+ * the board took the command, so a board that reports its keyword spotting
+ * state decides whether keyword spotting runs: it does while the board infers
+ * or learns. Any other application, and keyword spotting on a board without
+ * reports, is taken at its acknowledgement.
+ *
+ * @param state - The device session.
+ * @returns The application's id, or null when none is running.
+ */
+export const selectRunningApp = (state: BleCommandState): string | null => {
+  const { activeApp } = state;
+  if (activeApp !== 'keyword' || !state.boardReportsKwsState) {
+    return activeApp;
+  }
+  const running =
+    state.isInferenceRunning || state.edgeLearning.phase !== 'off';
+  return running ? activeApp : null;
+};
+
+/**
  * Keep the device session in step with the connection.
  *
  * One session exists per connected board: it starts when a board connects,
