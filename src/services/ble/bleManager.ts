@@ -1737,7 +1737,9 @@ class BleService {
   // Max dims/name length — must match firmware model_meta_t layout
   private readonly MAX_DIMS = 3;
   private readonly MAX_FS_NAME_LEN = 64;
-  private detectAppIndex = (): number => 0;
+  // Current firmware picks the storage slot from the model's name and ignores
+  // the app index; firmware before it reads 0 as its only slot.
+  private readonly APP_INDEX = 0;
 
   // Model OTA Updation
   private modelStatusSubscription: Subscription | null = null;
@@ -2065,7 +2067,15 @@ class BleService {
     const rawAddr = meta?.flash_address ?? '0x1000';
     const flashAddress: number =
       typeof rawAddr === 'string' ? parseInt(rawAddr, 16) : Number(rawAddr);
+    // The board stores a model in the slot its name selects, and takes the
+    // name from the last segment of the path it is sent.
     const modelName: string = String(meta?.app ?? meta?.model_name ?? '');
+    if (!modelName) {
+      throw new ModelUpdateError(
+        'This package does not name its model in info.yaml.',
+        false,
+      );
+    }
 
     // The firmware refuses to run a KWS model whose mfcc_fs is missing, so
     // this is written for every model rather than only for a KWS one.
@@ -2081,13 +2091,8 @@ class BleService {
     const dataBytes = await this.readFileBytes(dataBinFile.path);
     const totalLength = infoBytes.length + dataBytes.length;
 
-    // The firmware takes the model name from the text after the last slash.
-    const fsNamePrefix = infoBinFile.name
-      .replace('_program_info.bin', '')
-      .replace('_info.bin', '');
-
     const model: ModelPackage = {
-      fsName: `/model_meta/${fsNamePrefix}`,
+      fsName: `/model_meta/${modelName}`,
       infoBytes,
       dataBytes,
       totalLength,
@@ -2138,7 +2143,7 @@ class BleService {
     deviceId: string,
     model: ModelPackage,
   ): Promise<void> => {
-    await this.writeU8(deviceId, this.appUUID, this.detectAppIndex());
+    await this.writeU8(deviceId, this.appUUID, this.APP_INDEX);
 
     await this.bleManager.writeCharacteristicWithResponseForDevice(
       deviceId,
@@ -2573,10 +2578,7 @@ class BleService {
    *   board is not connected, it did not acknowledge in time, or it never
    *   reported that learning started.
    */
-  async sendEdgeCommand(
-    deviceId: string,
-    command: EdgeCommand,
-  ): Promise<void> {
+  async sendEdgeCommand(deviceId: string, command: EdgeCommand): Promise<void> {
     const connected = await this.isDeviceConnected(deviceId);
     if (!connected) {
       throw new Error('The board is not connected.');

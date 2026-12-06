@@ -27,11 +27,12 @@ import {
 // history at 16.67 fps × 64 samples/frame.
 const MIC_BUFFER_SIZE = 2048;
 
-const appTypeMapping: Record<string, AppType> = {
+const appTypeMapping: Record<string, AppType | undefined> = {
   keyword: 'keyword',
   anomaly: 'anomaly',
   imu: 'imu',
   vision: 'vision',
+  fall: 'fall',
 };
 
 export const formatFromKB = (value: string): string => {
@@ -50,6 +51,90 @@ export const formatFromKB = (value: string): string => {
   const gb = mb / 1024;
   return `${gb.toFixed(2)} GB`;
 };
+
+/**
+ * Read one card of the board's applications reply: its name, description and
+ * model size in KB, then the application's id from firmware that sends it.
+ *
+ * Older firmware sends no id, and the card's id is then the first word of its
+ * name, keyword spotting when that word means nothing to the app.
+ *
+ * @param data - The card's data, its frames joined.
+ * @returns The card, or null when the board names an application this app
+ *   does not know.
+ */
+const readApplicationCard = (data: string): AppsList | null => {
+  const [name, description, size, reportedId] = data.split(',');
+  const id = reportedId
+    ? appTypeMapping[reportedId]
+    : appTypeMapping[name.split(' ')[0].toLowerCase()] ?? 'keyword';
+  if (!id) {
+    return null;
+  }
+  return {
+    id,
+    name,
+    description,
+    size: formatFromKB(size),
+    processor: '-',
+    modelName: '-',
+    modelVersion: '-',
+    modelSize: '-',
+    inputShape: '-',
+    noOfClasses: '-',
+    nodes: '-',
+    powerConsumption: '-',
+    keywords: [],
+    supportsEdgeLearning: false,
+  };
+};
+
+/**
+ * Put the board's reason for refusing a start into words.
+ *
+ * @param reason - The board's reason.
+ * @param appName - The application the start was for.
+ */
+const describeStartRefusal = (reason: string, appName: string): string => {
+  if (reason === 'no_model') {
+    return `The board has no ${appName} model. Install it from Model Update first.`;
+  }
+  if (reason === 'failed') {
+    return `The board could not start ${appName}: its stored model failed its checks or would not load. Nothing is running.`;
+  }
+  return `The board could not start ${appName} (${reason}).`;
+};
+
+/**
+ * Error for a start the board refused, worded for the person who asked.
+ */
+export class StartRefusedError extends Error {
+  /**
+   * @param reason - The board's reason, such as `no_model` or `failed`.
+   * @param appName - The application the start was for, as its card names it.
+   */
+  constructor(readonly reason: string, appName: string) {
+    super(describeStartRefusal(reason, appName));
+    this.name = 'StartRefusedError';
+  }
+}
+
+/** What the app knows about the board's IMU calibration this connection. */
+export type ImuCalibration = 'unknown' | 'calibrated' | 'uncalibrated';
+
+/**
+ * How long to wait for the board's calibration result. The board averages
+ * about 2.5 s of samples before it answers.
+ */
+const IMU_CALIBRATION_TIMEOUT_MS = 10000;
+
+const CALIBRATION_FAILED =
+  'Calibration failed. The board moved, was not lying flat top side up, or ' +
+  'its motion sensor did not respond. Lay it flat on a table, top side up, ' +
+  'then try again.';
+
+const CALIBRATION_UNANSWERED =
+  'The board did not answer. Check that it is connected, then try again.';
 
 type KwsAckResolver =
   | {
@@ -154,6 +239,15 @@ interface BleCommandState {
   edgeLearning: EdgeLearningState;
   edgeLabelResolver: EdgeLabelResolver | null;
 
+  // Fall detection needs a calibrated IMU. The board says whether it is after
+  // every fall start and every calibration request, and the dialog asking for
+  // one opens when a start finds it is not.
+  imuCalibration: ImuCalibration;
+  calibrationDialogVisible: boolean;
+  calibrating: boolean;
+  calibrationError: string | null;
+  calibrationResolver: ((calibrated: boolean) => void) | null;
+
   // 🔹 Session lifecycle
   startDeviceSession: (device: BLEDevice) => Promise<void>;
   endDeviceSession: () => void;
@@ -196,6 +290,11 @@ interface BleCommandState {
   // 🔹 Keyword spotting state and edge learning labels
   requestKwsState: () => Promise<void>;
   setEdgeClassLabel: (index: number, label: string) => Promise<EdgeLabelReply>;
+
+  // 🔹 IMU calibration for fall detection
+  openCalibrationDialog: () => void;
+  closeCalibrationDialog: () => void;
+  calibrateImu: () => Promise<boolean>;
 }
 
 export const useBleCommandStore = create<BleCommandState>((set, get) => ({
@@ -238,6 +337,12 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
   boardReportsKwsState: false,
   edgeLearning: EDGE_LEARNING_OFF,
   edgeLabelResolver: null,
+
+  imuCalibration: 'unknown',
+  calibrationDialogVisible: false,
+  calibrating: false,
+  calibrationError: null,
+  calibrationResolver: null,
 
   // ✅ DEVICE SESSION START
   startDeviceSession: async (device: BLEDevice) => {
@@ -290,6 +395,11 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       boardReportsKwsState: false,
       edgeLearning: EDGE_LEARNING_OFF,
       edgeLabelResolver: null,
+      imuCalibration: 'unknown',
+      calibrationDialogVisible: false,
+      calibrating: false,
+      calibrationError: null,
+      calibrationResolver: null,
     });
     previewAssembler.reset();
   },
@@ -376,6 +486,26 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
               break;
             }
 
+            case 'DEPLOYSTART_REFUSED': {
+              const resolver = get().deployAckResolver;
+              if (resolver && resolver.kind === 'start') {
+                const appId = get().appTransition?.appId;
+                const appName =
+                  get().appsList.find(app => app.id === appId)?.name ??
+                  'this application';
+                set({ deployAckResolver: null });
+                resolver.reject(new StartRefusedError(data.reason, appName));
+              }
+              // A start that failed past its model check leaves nothing running.
+              if (data.reason === 'failed') {
+                set({ activeApp: null });
+                if (!get().boardReportsKwsState) {
+                  set({ isInferenceRunning: false });
+                }
+              }
+              break;
+            }
+
             case 'DEPLOYSTOP_ACK': {
               const resolver = get().deployAckResolver;
               if (resolver && resolver.kind === 'stop') {
@@ -440,33 +570,10 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
             case 'STREAMSTOP':
               if (__DEV__) console.log('stop ack', data.data);
               break;
-            case 'APPS':
+            case 'APPS': {
               if (__DEV__) console.log('apps', data.data);
-              const rcvdData = String(data.data);
-              const parsedData = rcvdData.split(',');
-
-              const appKeyword = parsedData[0].split(' ')[0].toLowerCase();
-
-              const appType = appTypeMapping[appKeyword] || 'keyword';
-
-              const sizeInKB = formatFromKB(parsedData[2]);
-
-              const appsData: AppsList = {
-                id: appType,
-                name: parsedData[0],
-                description: parsedData[1],
-                size: sizeInKB,
-                processor: '-',
-                modelName: '-',
-                modelVersion: '-',
-                modelSize: '-',
-                inputShape: '-',
-                noOfClasses: '-',
-                nodes: '-',
-                powerConsumption: '-',
-                keywords: [],
-                supportsEdgeLearning: false,
-              };
+              const appsData = readApplicationCard(String(data.data));
+              if (!appsData) break;
 
               // Check if the app with the same id or name already exists in the appsList
               const existingAppIndex = get().appsList.findIndex(
@@ -501,13 +608,14 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
 
               (async () => {
                 try {
-                  await get().requestAppInfo(appType);
+                  await get().requestAppInfo(appsData.id);
                 } catch (e) {
                   if (__DEV__) console.warn('requestAppInfo failed', e);
                 }
               })();
 
               break;
+            }
 
             case 'CONFIG_VALUE': {
               const meta = KWS_PARAMS.find(p => p.id === data.paramId);
@@ -578,17 +686,22 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
               const rcvdInfoData = String(data.data);
               const parsedInfoData = rcvdInfoData.split(',');
 
+              // The last field names the application from firmware that
+              // sends it. Without it the reply is taken to answer the latest
+              // request, which is wrong when two requests are in flight.
+              const detailsAppId = parsedInfoData[5] || get().selectedAppId;
               const existAppIndex = get().appsList.findIndex(
-                app => app.id === get().selectedAppId,
+                app => app.id === detailsAppId,
               );
 
               if (existAppIndex !== -1) {
                 // If the app exists, check if any other key has changed
                 const existingApp = get().appsList[existAppIndex];
 
-                // Firmware APPS_INFO burst (5 frames, positional):
+                // Firmware APPS_INFO burst (6 frames, positional):
                 //   0: modelName, 1: inputShape, 2: numClasses, 3: keywords (';' delimited),
-                //   4: 1 for an edge learning model, absent from older firmware
+                //   4: 1 for an edge learning model, 5: app id; older firmware
+                //   ends the burst early
                 const keywords = (parsedInfoData[3] ?? '')
                   .split(';')
                   .map(k => k.trim())
@@ -619,6 +732,21 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
                 edgeLearning: data.data.edgeLearning,
               });
               break;
+
+            case 'IMU_CALIBRATION': {
+              const resolver = get().calibrationResolver;
+              set({
+                imuCalibration: data.calibrated ? 'calibrated' : 'uncalibrated',
+              });
+              if (resolver) {
+                set({ calibrationResolver: null });
+                resolver(data.calibrated);
+              } else if (!data.calibrated) {
+                // Unasked, this is the board's word after a fall start.
+                set({ calibrationDialogVisible: true, calibrationError: null });
+              }
+              break;
+            }
 
             case 'EDGE_LABEL_REPLY': {
               const resolver = get().edgeLabelResolver;
@@ -1039,6 +1167,60 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       if (thisResolver && get().edgeLabelResolver === thisResolver) {
         set({ edgeLabelResolver: null });
       }
+    }
+  },
+
+  /** Open the dialog that asks for an IMU calibration. */
+  openCalibrationDialog: () =>
+    set({ calibrationDialogVisible: true, calibrationError: null }),
+
+  /** Close the calibration dialog, unless a calibration is under way. */
+  closeCalibrationDialog: () => {
+    if (get().calibrating) return;
+    set({ calibrationDialogVisible: false, calibrationError: null });
+  },
+
+  /**
+   * Ask the board to calibrate its IMU, which assumes it lies still, flat on a
+   * table, top side up. A failed calibration clears the one before it. The dialog closes on success and says why on failure.
+   *
+   * @returns Whether the board is now calibrated.
+   */
+  calibrateImu: async () => {
+    const deviceId = get().connectedDevice?.id;
+    if (!deviceId || get().calibrating) return false;
+
+    set({ calibrating: true, calibrationError: null });
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let thisResolver: ((calibrated: boolean) => void) | null = null;
+    try {
+      const reply = new Promise<boolean>(resolve => {
+        thisResolver = resolve;
+        set({ calibrationResolver: resolve });
+      });
+      await BleService.sendCommand(deviceId, BleCommand.IMU_CALIBRATE);
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('No answer to the calibration.')),
+          IMU_CALIBRATION_TIMEOUT_MS,
+        );
+      });
+      const calibrated = await Promise.race([reply, timeout]);
+      set(
+        calibrated
+          ? { calibrationDialogVisible: false }
+          : { calibrationError: CALIBRATION_FAILED },
+      );
+      return calibrated;
+    } catch {
+      set({ calibrationError: CALIBRATION_UNANSWERED });
+      return false;
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (thisResolver && get().calibrationResolver === thisResolver) {
+        set({ calibrationResolver: null });
+      }
+      set({ calibrating: false });
     }
   },
 }));

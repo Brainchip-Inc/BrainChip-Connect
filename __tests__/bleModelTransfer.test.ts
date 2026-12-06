@@ -188,6 +188,8 @@ class SimulatedBoard {
     modelName: '',
   };
 
+  appIndex: number | null = null;
+
   expectedCrc = 0;
   transferType = -1;
   armed = false;
@@ -208,6 +210,7 @@ class SimulatedBoard {
   private statusListener: ((frame: Buffer) => void) | null = null;
 
   reset() {
+    this.appIndex = null;
     this.armed = false;
     this.position = 0;
     this.staged = [];
@@ -257,6 +260,9 @@ class SimulatedBoard {
         break;
       case CHAR.data:
         this.handleData(payload);
+        break;
+      case CHAR.app:
+        this.appIndex = payload[0];
         break;
       case CHAR.fsName:
         this.meta.fsName = payload.toString('utf8');
@@ -677,6 +683,107 @@ describe('a model transfer the board accepts', () => {
     expect(mockBoard.statuses[mockBoard.statuses.length - 1]).toBe(
       RESULT_READY,
     );
+  });
+});
+
+/**
+ * Put a different package where the picked ZIP unpacks, for one block of tests.
+ *
+ * @param files - The package's files by name.
+ * @returns A function that puts the keyword spotting package back.
+ */
+const unpackInstead = (files: Record<string, Buffer>): (() => void) => {
+  const original = { ...mockVfs };
+  for (const key of Object.keys(mockVfs)) {
+    delete mockVfs[key];
+  }
+  for (const [name, bytes] of Object.entries(files)) {
+    mockVfs[`${mockPkgDir}/${name}`] = bytes;
+  }
+  return () => {
+    for (const key of Object.keys(mockVfs)) {
+      delete mockVfs[key];
+    }
+    Object.assign(mockVfs, original);
+  };
+};
+
+const FALL_INFO_YAML = Buffer.from(
+  [
+    'app: fall',
+    "flash_address: '0x201000'",
+    'input_shape: [200, 8, 1]',
+    'output_shape: [1, 1, 2]',
+    'inference_mode: sync',
+    '',
+  ].join('\n'),
+);
+
+describe('a fall detection package', () => {
+  let restore: () => void;
+  let outcome: string;
+
+  beforeAll(async () => {
+    // The binaries' file names say nothing about the model, so only the
+    // name info.yaml gives it can select where the board stores it.
+    restore = unpackInstead({
+      'info.yaml': FALL_INFO_YAML,
+      'model_program_info.bin': mockInfoBytes,
+      'model_program_data.bin': mockDataBytes,
+    });
+    mockBoard.reset();
+    mockBoard.behaviour = 'accept';
+    mockBoard.blockSize = 4096;
+
+    await BleService.connectDevice(DEVICE_ID);
+    outcome = await BleService.sendModelZip(DEVICE_ID, ZIP_PATH);
+  }, 60000);
+
+  afterAll(() => restore());
+
+  it('is named for the fall slot by the name its info.yaml gives it', () => {
+    expect(mockBoard.meta.fsName).toBe('/model_meta/fall');
+    expect(mockBoard.meta.flashAddress).toBe(0x201000);
+    expect(mockBoard.meta.inputShape).toEqual([200, 8, 1]);
+    expect(mockBoard.meta.outputShape).toEqual([1, 1, 2]);
+  });
+
+  it('still writes app index 0 for firmware that reads it', () => {
+    expect(mockBoard.appIndex).toBe(0);
+  });
+
+  it('is accepted by the board: the INFO CRC covers the same name', () => {
+    expect(mockBoard.infoCrc).toBe(mockBoard.infoExpectedCrc);
+    expect(outcome).toBe('installed');
+  });
+});
+
+describe('a package whose info.yaml names no model', () => {
+  let restore: () => void;
+  let failure: unknown;
+
+  beforeAll(async () => {
+    restore = unpackInstead({
+      'info.yaml': Buffer.from("flash_address: '0x201000'\n"),
+      'fall_program_info.bin': mockInfoBytes,
+      'fall_program_data.bin': mockDataBytes,
+    });
+    mockBoard.reset();
+
+    await BleService.connectDevice(DEVICE_ID);
+    try {
+      await BleService.sendModelZip(DEVICE_ID, ZIP_PATH);
+    } catch (error: unknown) {
+      failure = error;
+    }
+  }, 60000);
+
+  afterAll(() => restore());
+
+  it('is refused before anything reaches the board', () => {
+    expect(failure).toBeInstanceOf(ModelUpdateError);
+    expect((failure as Error).message).toContain('does not name its model');
+    expect(mockBoard.writeOrder).toHaveLength(0);
   });
 });
 

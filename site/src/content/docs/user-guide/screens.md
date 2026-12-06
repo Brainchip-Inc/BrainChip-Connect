@@ -11,11 +11,12 @@ order they sit in the tab bar.
 
 ## Home: Select the Application
 
-One card per application the board reports. An AkidaTag reports one,
-**Keyword Spotting**. A Nicla Vision with a BrainBoard1500 reports one card
+One card per application the board reports. An AkidaTag reports
+**Keyword Spotting**, and **Fall Detection** below it once a fall detection
+model is installed. A Nicla Vision with a BrainBoard1500 reports one card
 for each model that has been sent to it.
 
-![Select the Application, with the Keyword Spotting card](../../../assets/screenshots/home-select-application.png)
+![Select the Application, with the Keyword Spotting and Fall Detection cards](../../../assets/screenshots/home-select-application.png)
 
 On each card:
 

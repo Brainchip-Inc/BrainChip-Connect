@@ -1,6 +1,6 @@
 ---
 title: The demos
-description: Keyword spotting on the AkidaTag, and keyword spotting and human detection on a Nicla Vision with a BrainBoard1500.
+description: Keyword spotting and fall detection on the AkidaTag, and keyword spotting and human detection on a Nicla Vision with a BrainBoard1500.
 sidebar:
   order: 4
 ---
@@ -112,6 +112,46 @@ board does not answer, the app says so and leaves the switch as it was.
 Learned keywords survive a restart and a firmware update. With AkidaTag
 firmware that does not report its edge learning state, the Classes card does
 not appear and the buttons work as they did before.
+
+## Fall Detection on the AkidaTag
+
+The AkidaTag can also watch its motion sensor for a fall. Its card,
+**Fall Detection**, sits below Keyword Spotting and appears once a fall
+detection model is installed with
+[Model Update](/BrainChip-Connect/user-guide/model-update.html). The board
+keeps both models, and only one of the two demos runs at a time: **Run
+Application** on one card stops the other. Fall detection does not start
+on its own at power-up, and it stops when the phone disconnects.
+
+### Calibrating
+
+Fall detection needs to know which way is down. Each time it starts, the
+board says whether it is calibrated, and if it is not, the app asks you to
+calibrate it. Lay the AkidaTag flat on a table, top side up, keep it
+still, and tap **Calibrate**. The board takes about three seconds and the
+dialog closes when it is done. If the board moved, or was not lying flat
+top side up, the dialog says the calibration failed; try again. **Not Now** leaves the board
+uncalibrated, and it reports no falls until it is calibrated.
+
+The board keeps its calibration until it restarts. A calibration that fails
+clears the one before it, so the board waits for a new one.
+
+### The dashboard
+
+![The Fall Detection dashboard after a fall](../../../assets/screenshots/fall-detection-dashboard.png)
+
+- **Detection** reads **Detecting…** while the board watches for a fall,
+  with how long ago the last one was, and **Calibrate the board to start
+  detecting** while it waits for a calibration. When the board reports a fall, the banner turns red with
+  **Fall detected**, the board's confidence and how long ago it arrived,
+  and stays that way for 30 seconds, because the board reports each fall
+  once. The same banner shows on the active card.
+- **Calibration** shows whether the board is calibrated, and **Calibrate**
+  opens the calibration dialog at any time.
+- **Stop Inference** and **Start Inference** stop and start fall detection.
+
+The board reports a fall only while the app has started the demo on this
+connection. Every fall also appears on the Notifications tab.
 
 ## Nicla Vision with BrainBoard1500
 

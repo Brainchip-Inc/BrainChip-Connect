@@ -46,14 +46,16 @@ app being taught what to show for it.
 ### What the board reports
 
 The application list reply is one message per application,
-`<name>,<description>,<size in KB>`. The app takes the first word of the
-name, lower-cased, as the application's id and maps it through
-`appTypeMapping` in `useBleCommandStore.ts`: `keyword`, `anomaly`, `imu` and
-`vision` are known, and any other first word becomes `keyword`. That id is
-what the app sends back in every start, stop and stream command for the
+`<name>,<description>,<size in KB>,<id>`. The app maps the id through
+`appTypeMapping` in `useBleCommandStore.ts`: `keyword`, `anomaly`, `imu`,
+`vision` and `fall` are known, and a card with any other id is left out.
+Older firmware sends no id; the app then takes the first word of the name,
+lower-cased, and any first word it does not know becomes `keyword`. That id
+is what the app sends back in every start, stop and stream command for the
 application, and it is what the board must answer to. The details reply,
 opcode 5, fills in the model name, input shape, class count and keywords
-shown under More Information.
+shown under More Information, and ends with the id, so a reply finds its
+card even when several requests are in flight.
 
 A detection is `8:<label>,<confidence>` on the notify characteristic. The
 app shows the latest one on the active card and the dashboard, and appends
