@@ -227,4 +227,25 @@ describe('the command 18 map', () => {
       medianWindowCount: 10,
     });
   });
+
+  it("forgets the map on a new start and asks for the new model's", async () => {
+    const firstStart = useBleCommandStore.getState().deployApp('anomaly');
+    await settle();
+    deliver([frame('8:170')]);
+    await firstStart;
+    deliver([frame('17:N,50,60,0'), frame('18:1,10;00040000')]);
+    await settle();
+
+    const secondStart = useBleCommandStore.getState().deployApp('anomaly');
+    await settle();
+    deliver([frame('8:170')]);
+    await secondStart;
+    expect(useAnomalyResultStore.getState().map).toBeNull();
+
+    deliver([frame('17:N,50,60,0')]);
+    await settle();
+    expect(
+      mockSendCommand.mock.calls.filter(([, command]) => command === 18),
+    ).toHaveLength(2);
+  });
 });
