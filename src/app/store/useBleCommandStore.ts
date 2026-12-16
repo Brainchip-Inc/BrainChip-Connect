@@ -6,7 +6,11 @@ import { BleData } from '../../types/bleData';
 import { BLEDevice, useBleStore } from './useBleStore';
 import { useEventsStore } from './useEventStore';
 import BleConnectionHelper from '../utils/BleConnectionHelper';
-import { AppsList, WavePayload } from '../../services/ble/bleParser';
+import {
+  AnomalyResult,
+  AppsList,
+  WavePayload,
+} from '../../services/ble/bleParser';
 import { EdgeLabelReply } from '../../services/ble/kwsState';
 import { PreviewAssembler } from '../../services/ble/cameraPreview';
 import { grayscalePngDataUri } from '../../services/image/grayscalePng';
@@ -248,6 +252,10 @@ interface BleCommandState {
   calibrationError: string | null;
   calibrationResolver: ((calibrated: boolean) => void) | null;
 
+  // The newest window anomaly detection reported since it was last started,
+  // or null before its first, which comes about 2 s after the start.
+  anomalyResult: AnomalyResult | null;
+
   // 🔹 Session lifecycle
   startDeviceSession: (device: BLEDevice) => Promise<void>;
   endDeviceSession: () => void;
@@ -344,6 +352,8 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
   calibrationError: null,
   calibrationResolver: null,
 
+  anomalyResult: null,
+
   // ✅ DEVICE SESSION START
   startDeviceSession: async (device: BLEDevice) => {
     // Firmware auto-starts the audio pipeline at boot — default to running
@@ -400,6 +410,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       calibrating: false,
       calibrationError: null,
       calibrationResolver: null,
+      anomalyResult: null,
     });
     previewAssembler.reset();
   },
@@ -748,6 +759,10 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
               break;
             }
 
+            case 'ANOMALY_RESULT':
+              set({ anomalyResult: data.data });
+              break;
+
             case 'EDGE_LABEL_REPLY': {
               const resolver = get().edgeLabelResolver;
               if (resolver && resolver.index === data.data.index) {
@@ -866,6 +881,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
         latestDetection: 'Waiting...',
         confidence: 0,
         receivedAt: null,
+        anomalyResult: null,
       });
       if (!get().boardReportsKwsState) {
         set({ isInferenceRunning: true });
@@ -921,6 +937,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       latestDetection: undefined,
       confidence: undefined,
       receivedAt: null,
+      anomalyResult: null,
     });
   },
 

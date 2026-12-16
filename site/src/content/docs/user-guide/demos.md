@@ -1,6 +1,6 @@
 ---
 title: The demos
-description: Keyword spotting and fall detection on the AkidaTag, and keyword spotting and human detection on a Nicla Vision with a BrainBoard1500.
+description: Keyword spotting, fall detection and anomaly detection on the AkidaTag, and keyword spotting and human detection on a Nicla Vision with a BrainBoard1500.
 sidebar:
   order: 4
 ---
@@ -152,6 +152,26 @@ clears the one before it, so the board waits for a new one.
 
 The board reports a fall only while the app has started the demo on this
 connection. Every fall also appears on the Notifications tab.
+
+## Anomaly Detection on the AkidaTag
+
+The AkidaTag can also listen to a machine, such as a pump, and say when it
+sounds unlike its normal running. Its card, **Anomaly Detection**, appears
+once an anomaly detection model is installed with
+[Model Update](/BrainChip-Connect/user-guide/model-update.html). As with fall
+detection, only one demo runs at a time, it does not start on its own at
+power-up, and it stops when the phone disconnects.
+
+- **Detection** reads **Listening…** until the first result, about 2 s after
+  the start. After that it shows **Normal** or **Anomaly** with the median
+  score of the last few windows, as percent of the model's threshold, and the
+  score of the last window under it. A median above 100% is an anomaly, and
+  the banner turns red. While the machine is quiet it reads **Pump off**, and
+  nothing is scored. The same banner shows on the active card.
+- **Microphone** shows the sound the board hears, after **Start Streaming**.
+- **Stop Inference** and **Start Inference** stop and start anomaly detection.
+
+Anomaly results do not appear on the Notifications tab.
 
 ## Nicla Vision with BrainBoard1500
 

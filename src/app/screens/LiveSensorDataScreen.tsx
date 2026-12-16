@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Polyline } from 'react-native-svg';
 import CameraPreview from '../../components/common/CameraPreview';
 import DetectionBanner from '../../components/common/DetectionBanner';
+import AnomalyBanner from '../../components/common/AnomalyBanner';
 import FallDetectionBanner from '../../components/common/FallDetectionBanner';
 import AppControlsSection from '../../components/custom/AppControlsSection';
 import BottomNavigationBar from '../../components/custom/BottomNavigationBar';
@@ -239,10 +240,13 @@ const LiveSensorDataScreen = () => {
   const receivedAt = useBleCommandStore(s => s.receivedAt);
 
   const activeApp = useBleCommandStore(state => state.activeApp);
-  // Fall detection is not keyword spotting, so the keyword spotting state the
-  // board reports says nothing about it; its own acknowledged start does.
+  // Fall and anomaly detection are not keyword spotting, so the keyword
+  // spotting state the board reports says nothing about them; their own
+  // acknowledged starts do.
   const isInferenceRunning = useBleCommandStore(s =>
-    appType === 'fall' ? selectRunningApp(s) === 'fall' : s.isInferenceRunning,
+    appType === 'fall' || appType === 'anomaly'
+      ? selectRunningApp(s) === appType
+      : s.isInferenceRunning,
   );
   const appTransition = useBleCommandStore(s => s.appTransition);
   const deployApp = useBleCommandStore(s => s.deployApp);
@@ -250,10 +254,12 @@ const LiveSensorDataScreen = () => {
   const isTogglingInference = appTransition !== null;
   // A board that reports its state stops inference for edge learning and
   // decides itself whether to restart it after, so inference waits for edge
-  // learning to end. Starting fall detection ends edge learning instead.
+  // learning to end. Starting fall or anomaly detection ends edge learning
+  // instead.
   const inferenceHeldByLearning = useBleCommandStore(
     s =>
       appType !== 'fall' &&
+      appType !== 'anomaly' &&
       s.boardReportsKwsState &&
       s.edgeLearning.phase !== 'off',
   );
@@ -315,7 +321,16 @@ const LiveSensorDataScreen = () => {
       );
     }
 
-    if (appType === 'anomaly' || appType === 'imu') {
+    if (appType === 'anomaly') {
+      return (
+        <AnomalyBanner
+          running={isInferenceRunning}
+          style={styles.detectionBlock}
+        />
+      );
+    }
+
+    if (appType === 'imu') {
       return (
         <View style={[styles.outputCard, styles.anomalyActive]}>
           <Text style={styles.placeholderCenter}>
@@ -344,67 +359,13 @@ const LiveSensorDataScreen = () => {
   };
   // ─── Sensor Charts ──────────────────────────────────────────────────────────
   const renderSensors = () => {
-    if (appType === 'keyword') {
+    // Anomaly detection listens to the microphone too.
+    if (appType === 'keyword' || appType === 'anomaly') {
       return (
         <>
           <SectionHeader icon={<Mic size={20} />} title="Microphone" />
           <View style={[styles.chartCard, styles.dashedGrid]}>
             <MicrophoneChart />
-          </View>
-        </>
-      );
-    }
-
-    if (appType === 'anomaly') {
-      return (
-        <>
-          <SectionHeader icon={<Activity size={20} />} title="Accelerometer" />
-          <View style={styles.chartCard}>
-            <LineChart
-              datasets={[
-                { data: accel.x, color: '#EF4444' },
-                { data: accel.y, color: '#22C55E' },
-                { data: accel.z, color: '#3B82F6' },
-              ]}
-            />
-            <View style={styles.legend}>
-              {[
-                { label: 'X-axis', color: '#EF4444' },
-                { label: 'Y-axis', color: '#22C55E' },
-                { label: 'Z-axis', color: '#3B82F6' },
-              ].map(l => (
-                <View key={l.label} style={styles.legendItem}>
-                  <View
-                    style={[styles.legendDot, { backgroundColor: l.color }]}
-                  />
-                  <Text style={styles.legendLabel}>{l.label}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-          <SectionHeader icon={<Accessibility size={20} />} title="Gyroscope" />
-          <View style={styles.chartCard}>
-            <LineChart
-              datasets={[
-                { data: gyro.x, color: '#EF4444' },
-                { data: gyro.y, color: '#22C55E' },
-                { data: gyro.z, color: '#3B82F6' },
-              ]}
-            />
-            <View style={styles.legend}>
-              {[
-                { label: 'X-axis', color: '#EF4444' },
-                { label: 'Y-axis', color: '#22C55E' },
-                { label: 'Z-axis', color: '#3B82F6' },
-              ].map(l => (
-                <View key={l.label} style={styles.legendItem}>
-                  <View
-                    style={[styles.legendDot, { backgroundColor: l.color }]}
-                  />
-                  <Text style={styles.legendLabel}>{l.label}</Text>
-                </View>
-              ))}
-            </View>
           </View>
         </>
       );

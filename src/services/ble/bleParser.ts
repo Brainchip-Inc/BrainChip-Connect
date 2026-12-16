@@ -54,6 +54,54 @@ export type ConfigSetReason = 'ID' | 'RANGE' | 'PARSE' | 'NVS' | string;
 // Firmware ACK_DONE payload for single-token "done" responses (0xAA = 170).
 export const ACK_DONE_TOKEN = '170';
 
+export type AnomalyState = 'pump off' | 'normal' | 'anomaly';
+
+/**
+ * One window's result from anomaly detection, as command 17 reports it. The
+ * scores are percent of the model's threshold: above 100 is unlike normal
+ * running. They are null while the pump is off, when nothing is scored.
+ */
+export interface AnomalyResult {
+  state: AnomalyState;
+  medianScorePercentOfThreshold: number | null;
+  windowScorePercentOfThreshold: number | null;
+}
+
+const ANOMALY_STATES: Record<string, AnomalyState> = {
+  P: 'pump off',
+  N: 'normal',
+  A: 'anomaly',
+};
+
+/**
+ * Read `P,-,-,-` or `<N|A>,<median>,<window>,<rows>`. The nearest stored rows
+ * are not used. Returns null for anything else.
+ */
+export const parseAnomalyResult = (data: string): AnomalyResult | null => {
+  const [letter, median, window, rows, ...extra] = data.trim().split(',');
+  const state = Object.hasOwn(ANOMALY_STATES, letter)
+    ? ANOMALY_STATES[letter]
+    : undefined;
+  if (!state || rows === undefined || extra.length > 0) return null;
+  if (state === 'pump off') {
+    return median === '-' && window === '-'
+      ? {
+          state,
+          medianScorePercentOfThreshold: null,
+          windowScorePercentOfThreshold: null,
+        }
+      : null;
+  }
+  const isScore = (field: string) => /^\d{1,3}$/.test(field);
+  return isScore(median) && isScore(window)
+    ? {
+        state,
+        medianScorePercentOfThreshold: Number(median),
+        windowScorePercentOfThreshold: Number(window),
+      }
+    : null;
+};
+
 export type ParsedResponse =
   | { type: 'BATTERY'; data: string }
   | { type: 'DEVICE_INFO'; data: DeviceInfo }
@@ -80,7 +128,8 @@ export type ParsedResponse =
   | { type: 'CONFIG_RESET_ACK' }
   | { type: 'KWS_STATE'; data: KwsStateReport }
   | { type: 'EDGE_LABEL_REPLY'; data: EdgeLabelReply }
-  | { type: 'IMU_CALIBRATION'; calibrated: boolean };
+  | { type: 'IMU_CALIBRATION'; calibrated: boolean }
+  | { type: 'ANOMALY_RESULT'; data: AnomalyResult };
 
 /** The board's calibration state, as command 16 reports it. */
 const CALIBRATION_STATES: Record<string, boolean> = { '1': true, '0': false };
@@ -310,6 +359,13 @@ const buildResponse = (cmd: BleCommand, data: string): ParsedResponse => {
       return calibrated === undefined
         ? { type: 'RAW', cmd, data }
         : { type: 'IMU_CALIBRATION', calibrated };
+    }
+
+    case BleCommand.ANOMALY_RESULT: {
+      const result = parseAnomalyResult(data);
+      return result
+        ? { type: 'ANOMALY_RESULT', data: result }
+        : { type: 'RAW', cmd, data };
     }
 
     default:
