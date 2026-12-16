@@ -94,6 +94,10 @@ const CLASS_LABEL_FIELDS: Partial<Record<AppType, ClassLabelField>> = {
     heading: 'Labels',
     formatLabel: label => capitalize(label.replace(/_/g, ' ')),
   },
+  anomaly: {
+    heading: 'States',
+    formatLabel: capitalize,
+  },
 };
 
 /**
