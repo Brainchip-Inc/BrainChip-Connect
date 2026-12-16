@@ -101,6 +101,14 @@ describe('the command 17 parser', () => {
         windowScorePercentOfThreshold: null,
       },
     ],
+    [
+      '17:E,-,-,-',
+      {
+        state: 'not scoring',
+        medianScorePercentOfThreshold: null,
+        windowScorePercentOfThreshold: null,
+      },
+    ],
   ])('reads %s', (payload, data) => {
     expect(parseBleMessage(frame(payload))).toEqual({
       type: 'ANOMALY_RESULT',
@@ -112,6 +120,7 @@ describe('the command 17 parser', () => {
     '17:X,1,1,0',
     '17:N,-,-,-',
     '17:P,1,1,0',
+    '17:E,1,1,0',
     '17:N,1000,1,0',
     '17:N,1,1',
   ])('leaves %s raw', payload => {

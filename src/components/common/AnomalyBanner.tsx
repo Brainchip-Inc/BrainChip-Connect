@@ -35,6 +35,11 @@ const AnomalyBanner = ({ running, style }: AnomalyBannerProps) => {
       }
     : result.state === 'pump off'
     ? { text: 'Pump off', detail: 'Nothing is scored while the pump is off.' }
+    : result.state === 'not scoring'
+    ? {
+        text: 'Not scoring',
+        detail: 'The board could not score the last window.',
+      }
     : {
         text: result.state === 'anomaly' ? 'Anomaly' : 'Normal',
         score: `${result.medianScorePercentOfThreshold}% of threshold`,

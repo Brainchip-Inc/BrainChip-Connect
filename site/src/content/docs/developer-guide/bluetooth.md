@@ -83,7 +83,7 @@ the data `170`. `bleParser.ts` turns all of this into typed responses.
 | 11, stream stop | Stop Streaming, after asking Android for balanced connection priority | acknowledgement |
 | 15, keyword spotting state | `GET` at session start, when the keyword dashboard opens and after every model update; `LABEL:<index>:<label>` from the label dialog | a state report; for a label, `LABEL:<index>:OK` or `LABEL:<index>:ERR:<reason>` and then a state report |
 | 16, IMU calibration | from the fall detection calibration dialog | after about 2.5 s, `1` when calibrated or `0` when it failed |
-| 17, anomaly result | never sent; the board sends it every 2 s while anomaly detection runs | `P,-,-,-` while the pump is off, otherwise `<N or A>,<median score>,<window score>,<nearest rows>`: normal or anomaly, the scores as percent of the model's threshold, capped at 999, and the nearest stored rows, which the app does not use |
+| 17, anomaly result | never sent; the board sends it every 2 s while anomaly detection runs | `P,-,-,-` while the pump is off, `E,-,-,-` for a window the board could not score, otherwise `<N or A>,<median score>,<window score>,<nearest rows>`: normal or anomaly, the scores as percent of the model's threshold, capped at 999, and the nearest stored rows, which the app does not use |
 
 A detection is a message with the start opcode whose data is not an
 acknowledgement or a refusal: `8:<label>,<confidence>`. Binary frames start with the byte
