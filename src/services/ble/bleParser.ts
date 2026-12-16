@@ -60,13 +60,55 @@ export type AnomalyState = 'pump off' | 'not scoring' | 'normal' | 'anomaly';
  * One window's result from anomaly detection, as command 17 reports it. The
  * scores are percent of the model's threshold: above 100 is unlike normal
  * running. They are null while the pump is off, when nothing is scored, and
- * for a window the board could not score.
+ * for a window the board could not score. nearestRows are the stored rows the
+ * window score was taken over, nearest first, as indices into the map's points.
  */
 export interface AnomalyResult {
   state: AnomalyState;
   medianScorePercentOfThreshold: number | null;
   windowScorePercentOfThreshold: number | null;
+  nearestRows: number[];
 }
+
+/**
+ * The anomaly model's map, as command 18 reports it: one point per stored row,
+ * in limits, so a window scoring 100% of the threshold is one unit away.
+ * No points means the board has no map to send.
+ */
+export interface AnomalyMapPoint {
+  xLimits: number;
+  yLimits: number;
+}
+
+export interface AnomalyMap {
+  points: AnomalyMapPoint[];
+  medianWindowCount: number;
+}
+
+const signedInt16 = (littleEndianHex: string): number => {
+  const value =
+    parseInt(littleEndianHex.slice(0, 2), 16) +
+    parseInt(littleEndianHex.slice(2, 4), 16) * 256;
+  return value >= 0x8000 ? value - 0x10000 : value;
+};
+
+/**
+ * Read the joined reply `<points>,<median windows>;<hex>`, 8 hex characters
+ * per point: int16 x then y, little-endian, in 1/1024 of the limit. Returns
+ * null for anything else, which is also how a reply that lost a frame shows.
+ */
+export const parseAnomalyMap = (data: string): AnomalyMap | null => {
+  const match = /^(\d{1,4}),(\d{1,2});([0-9a-f]*)$/.exec(data.trim());
+  if (!match || match[3].length !== Number(match[1]) * 8) return null;
+  const points: AnomalyMapPoint[] = [];
+  for (let start = 0; start < match[3].length; start += 8) {
+    points.push({
+      xLimits: signedInt16(match[3].slice(start, start + 4)) / 1024,
+      yLimits: signedInt16(match[3].slice(start + 4, start + 8)) / 1024,
+    });
+  }
+  return { points, medianWindowCount: Number(match[2]) };
+};
 
 // Reuse: the pump is this demo's machine. Rename the state, and the banner's
 // wording, for an idle machine of any kind before a second machine type ships;
@@ -79,8 +121,8 @@ const ANOMALY_STATES: Record<string, AnomalyState> = {
 };
 
 /**
- * Read `<P|E>,-,-,-` or `<N|A>,<median>,<window>,<rows>`. The nearest stored rows
- * are not used. Returns null for anything else.
+ * Read `<P|E>,-,-,-` or `<N|A>,<median>,<window>,<rows>`, the rows joined by
+ * `;`. Returns null for anything else.
  */
 export const parseAnomalyResult = (data: string): AnomalyResult | null => {
   const [letter, median, window, rows, ...extra] = data.trim().split(',');
@@ -89,20 +131,22 @@ export const parseAnomalyResult = (data: string): AnomalyResult | null => {
     : undefined;
   if (!state || rows === undefined || extra.length > 0) return null;
   if (state === 'pump off' || state === 'not scoring') {
-    return median === '-' && window === '-'
+    return median === '-' && window === '-' && rows === '-'
       ? {
           state,
           medianScorePercentOfThreshold: null,
           windowScorePercentOfThreshold: null,
+          nearestRows: [],
         }
       : null;
   }
   const isScore = (field: string) => /^\d{1,3}$/.test(field);
-  return isScore(median) && isScore(window)
+  return isScore(median) && isScore(window) && /^\d{1,5}(;\d{1,5})*$/.test(rows)
     ? {
         state,
         medianScorePercentOfThreshold: Number(median),
         windowScorePercentOfThreshold: Number(window),
+        nearestRows: rows.split(';').map(Number),
       }
     : null;
 };
@@ -134,7 +178,8 @@ export type ParsedResponse =
   | { type: 'KWS_STATE'; data: KwsStateReport }
   | { type: 'EDGE_LABEL_REPLY'; data: EdgeLabelReply }
   | { type: 'IMU_CALIBRATION'; calibrated: boolean }
-  | { type: 'ANOMALY_RESULT'; data: AnomalyResult };
+  | { type: 'ANOMALY_RESULT'; data: AnomalyResult }
+  | { type: 'ANOMALY_MAP'; data: AnomalyMap };
 
 /** The board's calibration state, as command 16 reports it. */
 const CALIBRATION_STATES: Record<string, boolean> = { '1': true, '0': false };
@@ -370,6 +415,13 @@ const buildResponse = (cmd: BleCommand, data: string): ParsedResponse => {
       const result = parseAnomalyResult(data);
       return result
         ? { type: 'ANOMALY_RESULT', data: result }
+        : { type: 'RAW', cmd, data };
+    }
+
+    case BleCommand.ANOMALY_MAP: {
+      const map = parseAnomalyMap(data);
+      return map
+        ? { type: 'ANOMALY_MAP', data: map }
         : { type: 'RAW', cmd, data };
     }
 

@@ -36,6 +36,9 @@ jest.mock('../src/services/ble/bleManager', () => ({
 
 const { useBleCommandStore } = require('../src/app/store/useBleCommandStore');
 const { parseBleMessage } = require('../src/services/ble/bleParser');
+const {
+  useAnomalyResultStore,
+} = require('../src/app/store/useAnomalyResultStore');
 
 const BOARD = {
   id: 'AA:BB:CC:DD:EE:04',
@@ -83,6 +86,7 @@ describe('the command 17 parser', () => {
         state: 'normal',
         medianScorePercentOfThreshold: 85,
         windowScorePercentOfThreshold: 92,
+        nearestRows: [3, 17, 4, 40, 2, 9, 11, 8],
       },
     ],
     [
@@ -91,6 +95,7 @@ describe('the command 17 parser', () => {
         state: 'anomaly',
         medianScorePercentOfThreshold: 999,
         windowScorePercentOfThreshold: 101,
+        nearestRows: [0],
       },
     ],
     [
@@ -99,6 +104,7 @@ describe('the command 17 parser', () => {
         state: 'pump off',
         medianScorePercentOfThreshold: null,
         windowScorePercentOfThreshold: null,
+        nearestRows: [],
       },
     ],
     [
@@ -107,6 +113,7 @@ describe('the command 17 parser', () => {
         state: 'not scoring',
         medianScorePercentOfThreshold: null,
         windowScorePercentOfThreshold: null,
+        nearestRows: [],
       },
     ],
   ])('reads %s', (payload, data) => {
@@ -123,6 +130,8 @@ describe('the command 17 parser', () => {
     '17:E,1,1,0',
     '17:N,1000,1,0',
     '17:N,1,1',
+    '17:N,1,1,-',
+    '17:N,1,1,3;',
   ])('leaves %s raw', payload => {
     expect(parseBleMessage(frame(payload))).toMatchObject({ type: 'RAW' });
   });
@@ -141,6 +150,7 @@ describe('starting and stopping anomaly detection', () => {
       state: 'anomaly',
       medianScorePercentOfThreshold: 130,
       windowScorePercentOfThreshold: 140,
+      nearestRows: [5],
     });
 
     const stopped = useBleCommandStore.getState().stopApp('anomaly');
@@ -150,8 +160,71 @@ describe('starting and stopping anomaly detection', () => {
 
     expect(mockSendCommand.mock.calls.map(([, command]) => command)).toEqual([
       '8:anomaly,1',
+      18, // the map, asked for once on the first result
       '10:anomaly,0',
     ]);
     expect(useBleCommandStore.getState().anomalyResult).toBeNull();
+  });
+});
+
+/** One frame of a multi-frame reply: 1 first, 2 middle, 3 last. */
+const part = (type: number, index: number, payload: string): string =>
+  `${type},${index},${payload.length + 1},${payload}\r`;
+
+describe('the command 18 map', () => {
+  it('joins a multi-frame reply into points in limits', () => {
+    // (1024, -512) is (1, -0.5) limits; (-2048, 0) is (-2, 0).
+    expect(
+      [
+        part(1, 0, '18:2,10;'),
+        part(2, 1, '18:0004'),
+        part(3, 2, '18:00fe00f80000'),
+      ]
+        .map(raw => parseBleMessage(raw))
+        .pop(),
+    ).toEqual({
+      type: 'ANOMALY_MAP',
+      data: {
+        points: [
+          { xLimits: 1, yLimits: -0.5 },
+          { xLimits: -2, yLimits: 0 },
+        ],
+        medianWindowCount: 10,
+      },
+    });
+  });
+
+  it('reads a board without a map', () => {
+    expect(parseBleMessage(frame('18:0,0;'))).toEqual({
+      type: 'ANOMALY_MAP',
+      data: { points: [], medianWindowCount: 0 },
+    });
+  });
+
+  it.each(['18:2,10;00040000', '18:1,10;0004000', '18:1,10;0004000g'])(
+    'leaves %s raw',
+    payload => {
+      expect(parseBleMessage(frame(payload))).toMatchObject({ type: 'RAW' });
+    },
+  );
+
+  it('asks for the map until it comes, then keeps it', async () => {
+    const started = useBleCommandStore.getState().deployApp('anomaly');
+    await settle();
+    deliver([frame('8:170')]);
+    await started;
+
+    deliver([frame('17:P,-,-,-'), frame('17:P,-,-,-')]);
+    await settle();
+    deliver([frame('18:1,10;00040000'), frame('17:N,50,60,0')]);
+    await settle();
+
+    expect(
+      mockSendCommand.mock.calls.filter(([, command]) => command === 18),
+    ).toHaveLength(1);
+    expect(useAnomalyResultStore.getState().map).toEqual({
+      points: [{ xLimits: 1, yLimits: 0 }],
+      medianWindowCount: 10,
+    });
   });
 });

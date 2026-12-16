@@ -169,6 +169,12 @@ power-up, and it stops when the phone disconnects.
   the banner turns red. While the machine is quiet it reads **Pump off**, and
   nothing is scored. **Not scoring** means the board could not score the last
   window, so no result is current. The same banner shows on the active card.
+- **The map** under the banner shows the model's normal running as dots,
+  laid out so the shaded zone around them is everything within the threshold.
+  The last window's nearest dots are marked, with a ring around the nearest as
+  wide as the window's score: a ring wider than the dot's own circle of the
+  zone scored over the threshold. A model built without a map shows
+  **This model has no map**.
 - **Microphone** shows the sound the board hears, after **Start Streaming**.
 - **Stop Inference** and **Start Inference** stop and start anomaly detection.
 

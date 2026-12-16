@@ -26,6 +26,7 @@ import Svg, { Polyline } from 'react-native-svg';
 import CameraPreview from '../../components/common/CameraPreview';
 import DetectionBanner from '../../components/common/DetectionBanner';
 import AnomalyBanner from '../../components/common/AnomalyBanner';
+import AnomalyScatter from '../../components/anomaly/AnomalyScatter';
 import FallDetectionBanner from '../../components/common/FallDetectionBanner';
 import AppControlsSection from '../../components/custom/AppControlsSection';
 import BottomNavigationBar from '../../components/custom/BottomNavigationBar';
@@ -42,7 +43,12 @@ import {
   selectRunningApp,
   useBleCommandStore,
 } from '../store/useBleCommandStore';
+import {
+  ANOMALY_STALE_REPORT_AFTER_MS,
+  useAnomalyResultStore,
+} from '../store/useAnomalyResultStore';
 
+const ANOMALY_MAP_REDRAW_INTERVAL_MS = 1000;
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CHART_WIDTH = SCREEN_WIDTH - 40 - 32; // margins (20*2) + card padding
 const CHART_HEIGHT = 120;
@@ -238,6 +244,14 @@ const LiveSensorDataScreen = () => {
   const latestDetection = useBleCommandStore(s => s.latestDetection);
   const confidence = useBleCommandStore(s => s.confidence);
   const receivedAt = useBleCommandStore(s => s.receivedAt);
+  const anomalyMap = useAnomalyResultStore(state => state.map);
+  const anomalyTrail = useAnomalyResultStore(state => state.trail);
+  const anomalyStateLabel = useAnomalyResultStore(
+    state => state.latestFrame?.state ?? null,
+  );
+  const latestAnomalyFrameReceivedAtMs = useAnomalyResultStore(
+    state => state.latestFrameReceivedAtMs,
+  );
 
   const activeApp = useBleCommandStore(state => state.activeApp);
   // Fall and anomaly detection are not keyword spotting, so the keyword
@@ -290,6 +304,18 @@ const LiveSensorDataScreen = () => {
     return isInferenceRunning ? 'Stop Inference' : 'Start Inference';
   };
 
+  // The map's windows go stale with the clock, so it redraws every second even
+  // when the tag has stopped sending results.
+  const [, setAnomalyMapRedrawCount] = useState(0);
+  useEffect(() => {
+    if (appType !== 'anomaly') return;
+    const redrawIntervalId = setInterval(
+      () => setAnomalyMapRedrawCount(count => count + 1),
+      ANOMALY_MAP_REDRAW_INTERVAL_MS,
+    );
+    return () => clearInterval(redrawIntervalId);
+  }, [appType]);
+
   useEffect(() => {
     const interval = setInterval(() => {
       simulateData();
@@ -323,10 +349,9 @@ const LiveSensorDataScreen = () => {
 
     if (appType === 'anomaly') {
       return (
-        <AnomalyBanner
-          running={isInferenceRunning}
-          style={styles.detectionBlock}
-        />
+        <View style={styles.detectionBlock}>
+          <AnomalyBanner running={isInferenceRunning} />
+        </View>
       );
     }
 
@@ -363,6 +388,26 @@ const LiveSensorDataScreen = () => {
     if (appType === 'keyword' || appType === 'anomaly') {
       return (
         <>
+          {appType === 'anomaly' && (
+            <>
+              <SectionHeader
+                icon={<Activity size={20} />}
+                title="Anomaly Map"
+              />
+              <AnomalyScatter
+                map={anomalyMap}
+                trail={anomalyTrail}
+                stateLabel={anomalyStateLabel}
+                isStale={
+                  latestAnomalyFrameReceivedAtMs !== null &&
+                  Date.now() - latestAnomalyFrameReceivedAtMs >
+                    ANOMALY_STALE_REPORT_AFTER_MS
+                }
+                mapRequestGaveUp={false}
+                sizePx={CHART_WIDTH}
+              />
+            </>
+          )}
           <SectionHeader icon={<Mic size={20} />} title="Microphone" />
           <View style={[styles.chartCard, styles.dashedGrid]}>
             <MicrophoneChart />
