@@ -113,7 +113,6 @@ const AnomalyScatter = ({
   trail,
   stateLabel,
   isStale,
-  mapRequestGaveUp,
   sizePx,
 }: {
   /** Null until the tag has sent it. No points means the model has no map. */
@@ -122,8 +121,6 @@ const AnomalyScatter = ({
   stateLabel: AnomalyState | null;
   /** True when results have stopped arriving, so the trail is no longer current. */
   isStale: boolean;
-  /** True when the app asked for the map and stopped asking without an answer. */
-  mapRequestGaveUp: boolean;
   sizePx: number;
 }) => {
   const view = useMemo(
@@ -132,12 +129,8 @@ const AnomalyScatter = ({
   );
 
   if (map === null || view === null || map.points.length === 0) {
-    let emptyMessage = 'No map for this model';
-    if (map === null) {
-      emptyMessage = mapRequestGaveUp
-        ? 'The tag did not send its map'
-        : 'Loading the map';
-    }
+    const emptyMessage =
+      map === null ? 'Loading the map' : 'No map for this model';
     return (
       <View style={styles.card}>
         <Text style={styles.emptyMessage}>{emptyMessage}</Text>

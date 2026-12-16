@@ -403,7 +403,6 @@ const LiveSensorDataScreen = () => {
                   Date.now() - latestAnomalyFrameReceivedAtMs >
                     ANOMALY_STALE_REPORT_AFTER_MS
                 }
-                mapRequestGaveUp={false}
                 sizePx={CHART_WIDTH}
               />
             </>

@@ -92,7 +92,6 @@ const scatter = (
     trail={[]}
     stateLabel="normal"
     isStale={false}
-    mapRequestGaveUp={false}
     sizePx={320}
     {...overrides}
   />
@@ -215,12 +214,6 @@ it('waits for the first window before it counts any', async () => {
   const renderer = await mount(scatter({ trail: [] }));
   expect(textOf(renderer)).toContain('Waiting for the first window');
   expect(textOf(renderer)).not.toContain('0 of the last 0');
-});
-
-it('says the tag did not send its map once the app has stopped asking', async () => {
-  const renderer = await mount(scatter({ map: null, mapRequestGaveUp: true }));
-  expect(textOf(renderer)).toContain('The tag did not send its map');
-  expect(textOf(renderer)).not.toContain('Loading the map');
 });
 
 it('does not rebuild the stored points when only the windows change', async () => {
