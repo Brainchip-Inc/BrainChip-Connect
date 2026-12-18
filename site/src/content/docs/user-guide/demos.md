@@ -166,7 +166,7 @@ power-up, and it stops when the phone disconnects.
   the start. After that it shows **Normal** or **Anomaly** with the median
   score of the last few windows, as percent of the model's threshold, and the
   score of the last window under it. A median above 100% is an anomaly, and
-  the banner turns red. While the machine is quiet it reads **Pump off**, and
+  the banner turns red. While the machine is quiet it reads **Machine off**, and
   nothing is scored. **Not scoring** means the board could not score the last
   window, so no result is current. The same banner shows on the active card.
 - **The map** under the banner shows the model's normal running as dots,
