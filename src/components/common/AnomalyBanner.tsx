@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Text, useTheme } from 'react-native-paper';
-import { useBleCommandStore } from '../../app/store/useBleCommandStore';
+import { useAnomalyResultStore } from '../../app/store/useAnomalyResultStore';
 
 interface AnomalyBannerProps {
   running: boolean;
@@ -21,7 +21,7 @@ interface AnomalyBannerProps {
  */
 const AnomalyBanner = ({ running, style }: AnomalyBannerProps) => {
   const theme = useTheme();
-  const result = useBleCommandStore(state => state.anomalyResult);
+  const result = useAnomalyResultStore(state => state.latestFrame);
 
   const status = !running
     ? {

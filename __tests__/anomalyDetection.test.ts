@@ -138,15 +138,15 @@ describe('the command 17 parser', () => {
 });
 
 describe('starting and stopping anomaly detection', () => {
-  it('shows the latest result until it is stopped', async () => {
+  it('keeps the latest result and asks for the map once', async () => {
     const started = useBleCommandStore.getState().deployApp('anomaly');
     await settle();
     deliver([frame('8:170')]);
     await started;
-    expect(useBleCommandStore.getState().anomalyResult).toBeNull();
+    expect(useAnomalyResultStore.getState().latestFrame).toBeNull();
 
     deliver([frame('17:P,-,-,-'), frame('17:A,130,140,5')]);
-    expect(useBleCommandStore.getState().anomalyResult).toEqual({
+    expect(useAnomalyResultStore.getState().latestFrame).toEqual({
       state: 'anomaly',
       medianScorePercentOfThreshold: 130,
       windowScorePercentOfThreshold: 140,
@@ -163,7 +163,6 @@ describe('starting and stopping anomaly detection', () => {
       18, // the map, asked for once on the first result
       '10:anomaly,0',
     ]);
-    expect(useBleCommandStore.getState().anomalyResult).toBeNull();
   });
 });
 
