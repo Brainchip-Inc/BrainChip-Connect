@@ -11,7 +11,7 @@ interface AnomalyBannerProps {
 /**
  * What anomaly detection is doing, for the card and the dashboard alike.
  *
- * The board scores every 2 s window of sound while the pump runs and reports
+ * The board scores every 2 s window of sound while the machine runs and reports
  * the median of the recent windows' scores, as percent of the model's
  * threshold. Every state is two lines high, so a result arriving never moves
  * the buttons under the banner.
@@ -33,8 +33,11 @@ const AnomalyBanner = ({ running, style }: AnomalyBannerProps) => {
         text: 'Listening…',
         detail: 'The first result comes after 2 s of sound.',
       }
-    : result.state === 'pump off'
-    ? { text: 'Pump off', detail: 'Nothing is scored while the pump is off.' }
+    : result.state === 'machine off'
+    ? {
+        text: 'Machine off',
+        detail: 'Nothing is scored while the machine is off.',
+      }
     : result.state === 'not scoring'
     ? {
         text: 'Not scoring',

@@ -54,12 +54,12 @@ export type ConfigSetReason = 'ID' | 'RANGE' | 'PARSE' | 'NVS' | string;
 // Firmware ACK_DONE payload for single-token "done" responses (0xAA = 170).
 export const ACK_DONE_TOKEN = '170';
 
-export type AnomalyState = 'pump off' | 'not scoring' | 'normal' | 'anomaly';
+export type AnomalyState = 'machine off' | 'not scoring' | 'normal' | 'anomaly';
 
 /**
  * One window's result from anomaly detection, as command 17 reports it. The
  * scores are percent of the model's threshold: above 100 is unlike normal
- * running. They are null while the pump is off, when nothing is scored, and
+ * running. They are null while the machine is off, when nothing is scored, and
  * for a window the board could not score. nearestRows are the stored rows the
  * window score was taken over, nearest first, as indices into the map's points.
  */
@@ -110,18 +110,15 @@ export const parseAnomalyMap = (data: string): AnomalyMap | null => {
   return { points, medianWindowCount: Number(match[2]) };
 };
 
-// Reuse: the pump is this demo's machine. Rename the state, and the banner's
-// wording, for an idle machine of any kind before a second machine type ships;
-// the letter P comes from the firmware, which changes with it.
 const ANOMALY_STATES: Record<string, AnomalyState> = {
-  P: 'pump off',
+  O: 'machine off',
   E: 'not scoring',
   N: 'normal',
   A: 'anomaly',
 };
 
 /**
- * Read `<P|E>,-,-,-` or `<N|A>,<median>,<window>,<rows>`, the rows joined by
+ * Read `<O|E>,-,-,-` or `<N|A>,<median>,<window>,<rows>`, the rows joined by
  * `;`. Returns null for anything else.
  */
 export const parseAnomalyResult = (data: string): AnomalyResult | null => {
@@ -130,7 +127,7 @@ export const parseAnomalyResult = (data: string): AnomalyResult | null => {
     ? ANOMALY_STATES[letter]
     : undefined;
   if (!state || rows === undefined || extra.length > 0) return null;
-  if (state === 'pump off' || state === 'not scoring') {
+  if (state === 'machine off' || state === 'not scoring') {
     return median === '-' && window === '-' && rows === '-'
       ? {
           state,

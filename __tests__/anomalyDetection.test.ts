@@ -99,9 +99,9 @@ describe('the command 17 parser', () => {
       },
     ],
     [
-      '17:P,-,-,-',
+      '17:O,-,-,-',
       {
-        state: 'pump off',
+        state: 'machine off',
         medianScorePercentOfThreshold: null,
         windowScorePercentOfThreshold: null,
         nearestRows: [],
@@ -126,7 +126,8 @@ describe('the command 17 parser', () => {
   it.each([
     '17:X,1,1,0',
     '17:N,-,-,-',
-    '17:P,1,1,0',
+    '17:P,-,-,-',
+    '17:O,1,1,0',
     '17:E,1,1,0',
     '17:N,1000,1,0',
     '17:N,1,1',
@@ -145,7 +146,7 @@ describe('starting and stopping anomaly detection', () => {
     await started;
     expect(useAnomalyResultStore.getState().latestFrame).toBeNull();
 
-    deliver([frame('17:P,-,-,-'), frame('17:A,130,140,5')]);
+    deliver([frame('17:O,-,-,-'), frame('17:A,130,140,5')]);
     expect(useAnomalyResultStore.getState().latestFrame).toEqual({
       state: 'anomaly',
       medianScorePercentOfThreshold: 130,
@@ -213,7 +214,7 @@ describe('the command 18 map', () => {
     deliver([frame('8:170')]);
     await started;
 
-    deliver([frame('17:P,-,-,-'), frame('17:P,-,-,-')]);
+    deliver([frame('17:O,-,-,-'), frame('17:O,-,-,-')]);
     await settle();
     deliver([frame('18:1,10;00040000'), frame('17:N,50,60,0')]);
     await settle();

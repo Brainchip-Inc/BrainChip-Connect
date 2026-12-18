@@ -30,7 +30,7 @@ interface AnomalyResultState {
   map: AnomalyMap | null;
   /**
    * The windows the tag's label is taken over, oldest first. A new array on
-   * every change. It empties when the pump goes off, when a window could not be
+   * every change. It empties when the machine goes off, when a window could not be
    * scored and when results stop for longer than the stale gap, as the tag's
    * own history does.
    */
@@ -105,7 +105,7 @@ export const useAnomalyResultStore = create<AnomalyResultState>(set => ({
           ANOMALY_STALE_REPORT_AFTER_MS;
       const keptTrail =
         resultsHadStopped ||
-        frame.state === 'pump off' ||
+        frame.state === 'machine off' ||
         frame.state === 'not scoring'
           ? []
           : state.trail;

@@ -171,11 +171,11 @@ it('draws no window that has no place on the map', async () => {
   expect(textOf(renderer)).toContain('0 of the last 1 outside');
 });
 
-it('shows the map without windows while the pump is off', async () => {
+it('shows the map without windows while the machine is off', async () => {
   const renderer = await mount(
-    scatter({ stateLabel: 'pump off', trail: [window(80, 0.2, 0.3)] }),
+    scatter({ stateLabel: 'machine off', trail: [window(80, 0.2, 0.3)] }),
   );
-  expect(textOf(renderer)).toContain('Not scoring while the pump is off');
+  expect(textOf(renderer)).toContain('Not scoring while the machine is off');
   expect(circlesFilled(renderer, WINDOW_INSIDE_COLOR)).toHaveLength(0);
   expect(renderer.root.findAllByType(Line)).toHaveLength(1);
   expect(circlesFilled(renderer, STORED_POINT_COLOR)).toHaveLength(3);
@@ -203,9 +203,9 @@ it('colours one tally square per window of the trail', async () => {
   expect(tallySquaresColoured(renderer)).toBe(2);
 });
 
-it('colours no tally square while the pump is off', async () => {
+it('colours no tally square while the machine is off', async () => {
   const renderer = await mount(
-    scatter({ stateLabel: 'pump off', trail: [window(150, 2, 0)] }),
+    scatter({ stateLabel: 'machine off', trail: [window(150, 2, 0)] }),
   );
   expect(tallySquaresColoured(renderer)).toBe(0);
 });

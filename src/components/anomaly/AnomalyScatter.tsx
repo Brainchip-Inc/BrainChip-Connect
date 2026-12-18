@@ -25,7 +25,7 @@ const FURTHER_MATCH_LINK_OPACITY = 0.45;
 const OLDEST_WINDOW_OPACITY = 0.12;
 const OPACITY_GAINED_ACROSS_THE_TRAIL = 0.5;
 const SCALE_BAR_INSET_PX = 12;
-const PUMP_OFF_MAP_OPACITY = 0.45;
+const MACHINE_OFF_MAP_OPACITY = 0.45;
 const THRESHOLD_SCORE_PERCENT = 100;
 const SCORE_PERCENT_PER_LIMIT = 100;
 
@@ -138,11 +138,11 @@ const AnomalyScatter = ({
     );
   }
 
-  const isPumpOff = stateLabel === 'pump off';
+  const isMachineOff = stateLabel === 'machine off';
   // A trail that is no longer current is not shown at all: not as dots, not in
   // the count and not in the squares, so the card cannot disagree with a banner
-  // that says PUMP OFF or NO DATA.
-  const shownTrail = isPumpOff || isStale ? [] : trail;
+  // that says MACHINE OFF or NO DATA.
+  const shownTrail = isMachineOff || isStale ? [] : trail;
   const placedWindows = shownTrail.filter(window => window.placed !== null);
   const newestWindow =
     placedWindows.length > 0 ? placedWindows[placedWindows.length - 1] : null;
@@ -176,8 +176,8 @@ const AnomalyScatter = ({
     window => window.windowScorePercentOfThreshold > THRESHOLD_SCORE_PERCENT,
   ).length;
   let tallyText = `${outsideCount} of the last ${shownTrail.length} outside`;
-  if (isPumpOff) {
-    tallyText = 'Not scoring while the pump is off';
+  if (isMachineOff) {
+    tallyText = 'Not scoring while the machine is off';
   } else if (isStale) {
     tallyText = 'No results from the tag';
   } else if (shownTrail.length === 0) {
@@ -190,7 +190,7 @@ const AnomalyScatter = ({
         Grey dots are the normal sounds stored on the tag. The shaded area is
         within the limit of one of them.
       </Text>
-      <View style={[styles.mapBox, isPumpOff && styles.mapBoxPumpOff]}>
+      <View style={[styles.mapBox, isMachineOff && styles.mapBoxMachineOff]}>
         <Svg width={sizePx} height={sizePx}>
           <StoredPointsLayer map={map} view={view} sizePx={sizePx} />
           {earlierWindows.map((window, windowIndex) => {
@@ -312,8 +312,8 @@ const styles = StyleSheet.create({
   mapBox: {
     overflow: 'hidden',
   },
-  mapBoxPumpOff: {
-    opacity: PUMP_OFF_MAP_OPACITY,
+  mapBoxMachineOff: {
+    opacity: MACHINE_OFF_MAP_OPACITY,
   },
   emptyMessage: {
     fontFamily: 'Inter',
