@@ -24,6 +24,7 @@ import { Button, Text, useTheme } from 'react-native-paper';
 import { RootParamList } from '../../../../App';
 import DetectionBanner from '../../../components/common/DetectionBanner';
 import DeviceInfoModal from '../../../components/common/DeviceInfoModal';
+import AnomalyBanner from '../../../components/common/AnomalyBanner';
 import FallDetectionBanner from '../../../components/common/FallDetectionBanner';
 import BottomNavigationBar from '../../../components/custom/BottomNavigationBar';
 import DeviceHeader from '../../../components/custom/DeviceHeader';
@@ -92,6 +93,10 @@ const CLASS_LABEL_FIELDS: Partial<Record<AppType, ClassLabelField>> = {
   fall: {
     heading: 'Labels',
     formatLabel: label => capitalize(label.replace(/_/g, ' ')),
+  },
+  anomaly: {
+    heading: 'States',
+    formatLabel: capitalize,
   },
 };
 
@@ -412,6 +417,8 @@ const DeviceApplicationsScreen: React.FC = () => {
         {isActive &&
           (app.id === 'fall' ? (
             <FallDetectionBanner running style={styles.activeBlock} />
+          ) : app.id === 'anomaly' ? (
+            <AnomalyBanner running style={styles.activeBlock} />
           ) : (
             <DetectionBanner
               appId={app.id}

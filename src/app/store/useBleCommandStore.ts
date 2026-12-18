@@ -5,6 +5,7 @@ import { BleCommand } from '../../services/ble/bleCommands';
 import { BleData } from '../../types/bleData';
 import { BLEDevice, useBleStore } from './useBleStore';
 import { useEventsStore } from './useEventStore';
+import { useAnomalyResultStore } from './useAnomalyResultStore';
 import BleConnectionHelper from '../utils/BleConnectionHelper';
 import { AppsList, WavePayload } from '../../services/ble/bleParser';
 import { EdgeLabelReply } from '../../services/ble/kwsState';
@@ -185,6 +186,11 @@ type EdgeLabelResolver = {
 // Preview chunks are put together here, outside the store's state, because a
 // half-built image is nothing the UI should ever see.
 const previewAssembler = new PreviewAssembler();
+
+// The map is asked for on a result frame while it is missing, at most this
+// often, so a reply that lost a frame is asked for again.
+const ANOMALY_MAP_REQUEST_INTERVAL_MS = 3000;
+let anomalyMapRequestedAtMs = 0;
 
 // The firmware reports its serial as 16 lowercase hex characters. Anything
 // else on that frame is a firmware the app does not understand, so it is
@@ -401,6 +407,7 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
       calibrationError: null,
       calibrationResolver: null,
     });
+    useAnomalyResultStore.getState().reset();
     previewAssembler.reset();
   },
 
@@ -748,6 +755,25 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
               break;
             }
 
+            case 'ANOMALY_RESULT': {
+              useAnomalyResultStore.getState().acceptFrame(data.data);
+              const now = Date.now();
+              if (
+                useAnomalyResultStore.getState().map === null &&
+                now - anomalyMapRequestedAtMs >= ANOMALY_MAP_REQUEST_INTERVAL_MS
+              ) {
+                anomalyMapRequestedAtMs = now;
+                BleService.sendCommand(deviceId, BleCommand.ANOMALY_MAP).catch(
+                  () => {},
+                );
+              }
+              break;
+            }
+
+            case 'ANOMALY_MAP':
+              useAnomalyResultStore.getState().acceptMap(data.data);
+              break;
+
             case 'EDGE_LABEL_REPLY': {
               const resolver = get().edgeLabelResolver;
               if (resolver && resolver.index === data.data.index) {
@@ -867,6 +893,8 @@ export const useBleCommandStore = create<BleCommandState>((set, get) => ({
         confidence: 0,
         receivedAt: null,
       });
+      useAnomalyResultStore.getState().reset(); // a model uploaded since may have another map
+      anomalyMapRequestedAtMs = 0;
       if (!get().boardReportsKwsState) {
         set({ isInferenceRunning: true });
       }

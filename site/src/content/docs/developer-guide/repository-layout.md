@@ -28,13 +28,15 @@ sidebar:
 | Path | What it holds |
 | --- | --- |
 | `app/screens/` | One file per screen. `Start/` is the first-run flow and `Device/` is discovery, preview, connecting and the application list. |
-| `app/store/` | The Zustand stores. `useBleStore` holds the discovered and connected devices, `useBleCommandStore` the device session, the command channel, the application list and the latest detection, `useEventStore` the detection history file, `useLiveSensorStore` the streaming flag, `useFirmwareStore` and `useAboutStore` small screen state. |
+| `app/store/` | The Zustand stores. `useBleStore` holds the discovered and connected devices, `useBleCommandStore` the device session, the command channel, the application list and the latest detection, `useAnomalyResultStore` the latest anomaly detection result, the model's map and the recent windows the map draws, `useEventStore` the detection history file, `useLiveSensorStore` the streaming flag, `useFirmwareStore` and `useAboutStore` small screen state. |
 | `app/hooks/` | `useFirmwareUpdate` and `useModelUpdate`, the two update flows as the Settings sheets drive them, and `useEdgeLearning`, the edge learning commands and class labels as the dashboard sends them. |
 | `app/utils/` | `BleConnectionHelper`, which owns the disconnect alert and the one way back to the device list. |
 | `app/content/` | The Privacy Policy and the Terms and Conditions, bundled at build time and typed by `types/legalContent.ts`. Legal text under separate review. |
 | `app/theme/` | Colours, typography and the react-native-paper theme. |
+| `components/anomaly/` | The anomaly detection map: the normal sounds stored on the tag, the zone within the threshold, and the recent windows with the stored points they were scored against. |
 | `components/common/` | Modals, sheets, banners and cards shared by screens. |
 | `components/custom/` | The header, the tab bar, and the keyword spotting App Controls and Edge Learning section with its class list and label dialog. |
+| `services/anomaly/` | The geometry of the anomaly detection map: the view around the stored points, where each window is drawn from its score and nearest point, and the conversion to pixels. |
 | `services/ble/` | Everything on the wire: `bleManager` for scanning, connecting, the command channel, the firmware upload and the model transfer; `bleParser` and `bleCommands` for the command frames; `akidaAcceleratorAdvertisement` for how a board is recognised; `modelTransferProtocol`, `cameraPreview` and `kwsState` for three formats the boards own; and the two `*Announcement` files that put outcomes into words. |
 | `services/firmware/` | Reading an MCUboot image, remembering which signing key a board took, and the wording of firmware update outcomes. |
 | `services/image/` | Turning a grayscale camera frame into a PNG the app can draw. |
