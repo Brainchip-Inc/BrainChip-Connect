@@ -174,7 +174,7 @@ power-up, and it stops when the phone disconnects.
   The last window's nearest dots are marked, with a ring around the nearest as
   wide as the window's score: a ring wider than the dot's own circle of the
   zone scored over the threshold. A model built without a map shows
-  **This model has no map**.
+  **No map for this model**.
 - **Microphone** shows the sound the board hears, after **Start Streaming**.
 - **Stop Inference** and **Start Inference** stop and start anomaly detection.
 
