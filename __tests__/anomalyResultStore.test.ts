@@ -33,7 +33,6 @@ it('keeps a frame without scores as the latest frame', () => {
 it('keeps the windows the median is taken over and places them once the map comes', () => {
   const store = useAnomalyResultStore.getState();
   store.acceptFrame(frame('normal', 50, 40), T0);
-  store.acceptFrame(frame('not scoring', null, null), T0 + 2000);
   expect(useAnomalyResultStore.getState().trail).toHaveLength(1);
   expect(useAnomalyResultStore.getState().trail[0].placed).toBeNull();
 
@@ -53,13 +52,16 @@ it('keeps the windows the median is taken over and places them once the map come
   ).toEqual([60, 70]);
 });
 
-it('empties the trail when the pump goes off or results stop', () => {
+it('empties the trail when the pump goes off, a window is not scored or results stop', () => {
   const store = useAnomalyResultStore.getState();
   store.acceptFrame(frame('normal', 50, 40), T0);
   store.acceptFrame(frame('pump off', null, null), T0 + 2000);
   expect(useAnomalyResultStore.getState().trail).toEqual([]);
   store.acceptFrame(frame('normal', 50, 40), T0 + 4000);
+  store.acceptFrame(frame('not scoring', null, null), T0 + 6000);
+  expect(useAnomalyResultStore.getState().trail).toEqual([]);
   store.acceptFrame(frame('normal', 50, 40), T0 + 8000);
+  store.acceptFrame(frame('normal', 50, 40), T0 + 12000);
   expect(useAnomalyResultStore.getState().trail).toHaveLength(1);
 });
 

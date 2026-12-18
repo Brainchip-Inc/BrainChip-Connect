@@ -30,8 +30,9 @@ interface AnomalyResultState {
   map: AnomalyMap | null;
   /**
    * The windows the tag's label is taken over, oldest first. A new array on
-   * every change. It empties when the pump goes off and when results stop for
-   * longer than the stale gap, as the tag's own history does.
+   * every change. It empties when the pump goes off, when a window could not be
+   * scored and when results stop for longer than the stale gap, as the tag's
+   * own history does.
    */
   trail: AnomalyTrailWindow[];
   acceptFrame: (frame: AnomalyResult, receivedAtMs?: number) => void;
@@ -103,7 +104,11 @@ export const useAnomalyResultStore = create<AnomalyResultState>(set => ({
         receivedAtMs - state.latestFrameReceivedAtMs >
           ANOMALY_STALE_REPORT_AFTER_MS;
       const keptTrail =
-        resultsHadStopped || frame.state === 'pump off' ? [] : state.trail;
+        resultsHadStopped ||
+        frame.state === 'pump off' ||
+        frame.state === 'not scoring'
+          ? []
+          : state.trail;
       const nearestReferenceIndices = frame.nearestRows;
       const trail =
         windowScore === null || nearestReferenceIndices.length === 0
